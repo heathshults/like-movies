@@ -1,69 +1,161 @@
-import Image from "next/image";
+"use client";
+import * as React from "react";
+import {
+  Box,
+  Card,
+  Container,
+  Grid,
+  Typography,
+  Chip as MuiChip,
+} from "@mui/material";
+import { styled } from "@mui/material/styles";
+import Paper from "@mui/material/Paper";
+import DevicesRoundedIcon from "@mui/icons-material/DevicesRounded";
+import EdgesensorHighRoundedIcon from "@mui/icons-material/EdgesensorHighRounded";
+import ViewQuiltRoundedIcon from "@mui/icons-material/ViewQuiltRounded";
+import Navigation from "./ui/components/Navigation/page";
 
-export default function Home() {
+const GridItem = styled(Paper)(({ theme }) => ({
+  backgroundColor: "#fff",
+  ...theme.typography.body2,
+  padding: theme.spacing(1),
+  textAlign: "center",
+  color: (theme.vars ?? theme).palette.text.secondary,
+  ...theme.applyStyles("dark", {
+    backgroundColor: "#1A2027",
+  }),
+}));
+
+const items = [
+  {
+    icon: <ViewQuiltRoundedIcon />,
+    title: "Dashboard",
+    description:
+      "This item could provide a snapshot of the most important metrics or data points related to the product.",
+    imageLight: `url("${process.env.TEMPLATE_IMAGE_URL || "https://mui.com"}/static/images/templates/templates-images/dash-light.png")`,
+    imageDark: `url("${process.env.TEMPLATE_IMAGE_URL || "https://mui.com"}/static/images/templates/templates-images/dash-dark.png")`,
+  },
+  {
+    icon: <EdgesensorHighRoundedIcon />,
+    title: "Mobile integration",
+    description:
+      "This item could provide information about the mobile app version of the product.",
+    imageLight: `url("${process.env.TEMPLATE_IMAGE_URL || "https://mui.com"}/static/images/templates/templates-images/mobile-light.png")`,
+    imageDark: `url("${process.env.TEMPLATE_IMAGE_URL || "https://mui.com"}/static/images/templates/templates-images/mobile-dark.png")`,
+  },
+  {
+    icon: <DevicesRoundedIcon />,
+    title: "Available on all platforms",
+    description:
+      "This item could let users know the product is available on all platforms, such as web, mobile, and desktop.",
+    imageLight: `url("${process.env.TEMPLATE_IMAGE_URL || "https://mui.com"}/static/images/templates/templates-images/devices-light.png")`,
+    imageDark: `url("${process.env.TEMPLATE_IMAGE_URL || "https://mui.com"}/static/images/templates/templates-images/devices-dark.png")`,
+  },
+];
+
+interface ChipProps {
+  selected?: boolean;
+}
+
+const Chip = styled(MuiChip)<ChipProps>(({ theme }) => ({
+  variants: [
+    {
+      props: ({ selected }) => !!selected,
+      style: {
+        background:
+          "linear-gradient(to bottom right, hsl(210, 98%, 48%), hsl(210, 98%, 35%))",
+        color: "hsl(0, 0%, 100%)",
+        borderColor: (theme.vars || theme).palette.primary.light,
+        "& .MuiChip-label": {
+          color: "hsl(0, 0%, 100%)",
+        },
+        ...theme.applyStyles("dark", {
+          borderColor: (theme.vars || theme).palette.primary.dark,
+        }),
+      },
+    },
+  ],
+}));
+
+interface MobileLayoutProps {
+  selectedItemIndex: number;
+  handleItemClick: (index: number) => void;
+  selectedFeature: (typeof items)[0];
+}
+
+export function MobileLayout({
+  selectedItemIndex,
+  handleItemClick,
+  selectedFeature,
+}: MobileLayoutProps) {
+  if (!items[selectedItemIndex]) {
+    return null;
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <Box
+      sx={{
+        display: { xs: "flex", sm: "none" },
+        flexDirection: "column",
+        gap: 2,
+      }}
+    >
+      <Box sx={{ display: "flex", gap: 2, overflow: "auto" }}>
+        {items.map(({ title }, index) => (
+          <Chip
+            size="medium"
+            key={index}
+            label={title}
+            onClick={() => handleItemClick(index)}
+            selected={selectedItemIndex === index}
+          />
+        ))}
+      </Box>
+      <Card variant="outlined">
+        <Box
+          sx={(theme) => ({
+            mb: 2,
+            backgroundSize: "cover",
+            backgroundPosition: "center",
+            minHeight: 280,
+            backgroundImage: "var(--items-imageLight)",
+            ...theme.applyStyles("dark", {
+              backgroundImage: "var(--items-imageDark)",
+            }),
+          })}
+          style={
+            items[selectedItemIndex]
+              ? ({
+                  "--items-imageLight": items[selectedItemIndex].imageLight,
+                  "--items-imageDark": items[selectedItemIndex].imageDark,
+                } as any)
+              : {}
+          }
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+        <Box sx={{ px: 2, pb: 2 }}>
+          <Typography
+            gutterBottom
+            sx={{ color: "text.primary", fontWeight: "medium" }}
           >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+            {selectedFeature.title}
+          </Typography>
+          <Typography variant="body2" sx={{ color: "text.secondary", mb: 1.5 }}>
+            {selectedFeature.description}
+          </Typography>
+        </Box>
+      </Card>
+    </Box>
+  );
+}
+
+export default function Features() {
+  return (
+    <Container maxWidth="lg" sx={{ p: 0, m: 0 }}>
+      <Grid container size={{ md: 12 }}>
+        <Grid size={{ md: 12 }}>
+          <h1>Home</h1>
+        </Grid>
+      </Grid>
+    </Container>
   );
 }
