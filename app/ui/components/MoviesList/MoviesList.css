@@ -1,3 +1,15 @@
 .MoviesList {
-  
+}
+
+.MoviesList-row {
+  scrollbar-width: thin;
+}
+
+.MoviesList-row::-webkit-scrollbar {
+  height: 6px;
+}
+
+.MoviesList-row::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
 }

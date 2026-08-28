@@ -14,6 +14,7 @@ import DevicesRoundedIcon from "@mui/icons-material/DevicesRounded";
 import EdgesensorHighRoundedIcon from "@mui/icons-material/EdgesensorHighRounded";
 import ViewQuiltRoundedIcon from "@mui/icons-material/ViewQuiltRounded";
 import Navigation from "./ui/components/Navigation/page";
+import { MoviesList } from "./ui/components/MoviesList";
 
 const GridItem = styled(Paper)(({ theme }) => ({
   backgroundColor: "#fff",
@@ -153,7 +154,7 @@ export default function Features() {
     <Container maxWidth="lg" sx={{ p: 0, m: 0 }}>
       <Grid container size={{ md: 12 }}>
         <Grid size={{ md: 12 }}>
-          <h1>Home</h1>
+          <MoviesList />
         </Grid>
       </Grid>
     </Container>
