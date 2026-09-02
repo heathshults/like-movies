@@ -1,7 +1,7 @@
 import React from "react";
+import { Box, Container } from "@mui/material";
 import Navigation from "../Navigation/Navigation";
 import "./Template.css";
-import Container from "@mui/material/Container";
 
 export interface TemplateProps {
   children?: React.ReactNode;
@@ -11,7 +11,9 @@ export default function Template({ children }: TemplateProps) {
   return (
     <>
       <Container maxWidth="lg" sx={{ p: 0, m: 0 }}>
-        <Navigation />
+        <Box sx={{ margin: "auto", display: "inline-flex", mx: "auto" }}>
+          <Navigation />
+        </Box>
         {children}
       </Container>
     </>

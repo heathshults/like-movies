@@ -2,6 +2,24 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Getting Started
 
+Run the full POC stack with Docker Compose:
+
+```bash
+docker compose up -d --build
+```
+
+Compose starts the Cosmos DB emulator, media server, and Next.js app. Cosmos data is stored in the `cosmos-data` Docker volume. On app startup, the seed script validates the database and containers, skips data that already exists, and reseeds automatically if the persisted data is missing or incomplete.
+
+To force the seed data to be upserted again:
+
+```bash
+FORCE_RESEED=true docker compose up -d --build cosmos-api
+```
+
+Open [http://localhost:9910](http://localhost:9910) with your browser to see the Dockerized app.
+
+## Local Development
+
 First, run the development server:
 
 ```bash

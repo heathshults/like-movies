@@ -18,16 +18,16 @@ export interface MoviesListProps {
   onSelectMovie?: (movie: MovieCatalogItem) => void;
 }
 
-// Deterministic accent color per genre so cards look distinct without real poster art.
-function genreAccent(genre: string): string {
+// Deterministic accent hue per genre so cards look distinct without real poster art.
+function genreHue(genre: string): number {
   let hash = 0;
   for (let i = 0; i < genre.length; i++) {
     hash = genre.charCodeAt(i) + ((hash << 5) - hash);
   }
-  return `hsl(${Math.abs(hash) % 360}, 60%, 32%)`;
+  return Math.abs(hash) % 360;
 }
 
-export function MoviesList({ onSelectMovie }: MoviesListProps) {
+export default function MoviesList({ onSelectMovie }: MoviesListProps) {
   const [movies, setMovies] = React.useState<MovieCatalogItem[]>([]);
   const [search, setSearch] = React.useState("");
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
@@ -125,7 +125,6 @@ export function MoviesList({ onSelectMovie }: MoviesListProps) {
                   cursor: "pointer",
                   position: "relative",
                   overflow: "hidden",
-                  background: `linear-gradient(160deg, ${genreAccent(movie.genre)}, #141414)`,
                   border:
                     selectedId === movie.id
                       ? "3px solid #e50914"
@@ -137,6 +136,9 @@ export function MoviesList({ onSelectMovie }: MoviesListProps) {
                   justifyContent: "flex-end",
                   color: "#fff",
                   p: 1.5,
+                }}
+                style={{
+                  background: `linear-gradient(160deg, hsla(${genreHue(movie.genre)}, 60%, 32%, 0.8), rgba(20, 20, 20, 0.8)), url(/img/movies.jpg) center / cover no-repeat`,
                 }}
               >
                 <MovieRoundedIcon

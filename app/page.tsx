@@ -13,8 +13,7 @@ import Paper from "@mui/material/Paper";
 import DevicesRoundedIcon from "@mui/icons-material/DevicesRounded";
 import EdgesensorHighRoundedIcon from "@mui/icons-material/EdgesensorHighRounded";
 import ViewQuiltRoundedIcon from "@mui/icons-material/ViewQuiltRounded";
-import Navigation from "./ui/components/Navigation/page";
-import { MoviesList } from "./ui/components/MoviesList";
+import MoviesList from "./ui/components/MoviesList/page";
 
 const GridItem = styled(Paper)(({ theme }) => ({
   backgroundColor: "#fff",
@@ -128,8 +127,9 @@ export function MobileLayout({
             items[selectedItemIndex]
               ? ({
                   "--items-imageLight": items[selectedItemIndex].imageLight,
-                  "--items-imageDark": items[selectedItemIndex].imageDark,
-                } as any)
+                "--items-imageDark": items[selectedItemIndex].imageDark,
+
+              } as unknown as React.CSSProperties)
               : {}
           }
         />

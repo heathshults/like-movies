@@ -3,7 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -p 9910",
+    "compose": "docker compose up -d --build --remove-orphans",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
