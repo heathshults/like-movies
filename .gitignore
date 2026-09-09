@@ -40,3 +40,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# large local seed data (TMDB movie ID export) — see app/init-db.ts MOVIE_IDS_FILE
+/data
+/public/img/posters/tmdb/
+

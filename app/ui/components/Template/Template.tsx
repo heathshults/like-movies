@@ -9,13 +9,11 @@ export interface TemplateProps {
 
 export default function Template({ children }: TemplateProps) {
   return (
-    <>
-      <Container maxWidth="lg" sx={{ p: 0, m: 0 }}>
-        <Box sx={{ margin: "auto", display: "inline-flex", mx: "auto" }}>
-          <Navigation />
-        </Box>
-        {children}
-      </Container>
-    </>
+    <Container sx={{ p: 0, m: 0 }}>
+      <Box sx={{ margin: "auto", display: "inline-flex", mx: "auto" }}>
+        <Navigation />
+      </Box>
+      {children}
+    </Container>
   );
 }

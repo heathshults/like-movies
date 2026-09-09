@@ -3,6 +3,7 @@ import {
   catalogContainer,
   wifiAccessPointsContainer,
   listMovies as listMoviesFromDb,
+  listMoviesByGenrePage as listMoviesByGenrePageFromDb,
   getMovieById,
   getWifiAccessPoint,
 } from "../lib/db-helper";
@@ -37,6 +38,14 @@ export async function listMovies(options?: {
   search?: string;
 }): Promise<MovieCatalogItem[]> {
   return listMoviesFromDb(options);
+}
+
+export async function listMoviesByGenrePage(
+  genre: string,
+  page: number,
+  pageSize: number,
+): Promise<{ items: MovieCatalogItem[]; hasMore: boolean }> {
+  return listMoviesByGenrePageFromDb(genre, page, pageSize);
 }
 
 export async function getMediaServerForAccessPoint(

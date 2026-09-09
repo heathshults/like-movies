@@ -3,6 +3,15 @@
 
 .MoviesList-row {
   scrollbar-width: thin;
+  scroll-behavior: smooth;
+  scroll-padding-inline: 8px;
+  scroll-snap-type: x proximity;
+  touch-action: pan-x;
+  -webkit-overflow-scrolling: touch;
+}
+
+.MoviesList-row > * {
+  scroll-snap-align: start;
 }
 
 .MoviesList-row::-webkit-scrollbar {

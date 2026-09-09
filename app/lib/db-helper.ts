@@ -17,9 +17,10 @@ import type {
 // 🚀 COSMOS DB INITIALIZATION
 // ==========================================
 
+// Default targets the emulator's host-mapped port from docker-compose.yml (9900:8081); overridden inside the cosmos-api container.
 const CONNECTION_STRING: string =
   process.env.COSMOS_CONNECTION_STRING ||
-  "AccountEndpoint=http://localhost:8081/;AccountKey=C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==";
+  "AccountEndpoint=http://localhost:9900/;AccountKey=C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==";
 const DATABASE_ID: string = "EntertainmentSystemDB";
 
 const client: CosmosClient = new CosmosClient(CONNECTION_STRING);
@@ -138,6 +139,35 @@ export async function listMovies(
     .query<MovieCatalogItem>(query)
     .fetchAll();
   return resources;
+}
+
+/**
+ * 3b. Page through a single genre's catalog (partition-scoped, so this stays cheap
+ * even with a large catalog). Fetches one extra row to know if another page exists.
+ */
+export async function listMoviesByGenrePage(
+  genre: string,
+  page: number,
+  pageSize: number,
+): Promise<{ items: MovieCatalogItem[]; hasMore: boolean }> {
+  const query = {
+    query:
+      "SELECT * FROM c WHERE c.genre = @genre ORDER BY c.releaseDate DESC OFFSET @offset LIMIT @limit",
+    parameters: [
+      { name: "@genre", value: genre },
+      { name: "@offset", value: (page - 1) * pageSize },
+      { name: "@limit", value: pageSize + 1 },
+    ],
+  };
+
+  const { resources } = await catalogContainer.items
+    .query<MovieCatalogItem>(query)
+    .fetchAll();
+
+  return {
+    items: resources.slice(0, pageSize),
+    hasMore: resources.length > pageSize,
+  };
 }
 
 /**

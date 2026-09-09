@@ -3,8 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -p 9910",
-    "compose": "docker compose up -d --build --remove-orphans",
+    "dev": "node scripts/dev.mjs && pnpm run compose",
+    "compose": "node scripts/compose.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -20,6 +20,7 @@
     "@emotion/styled": "^11.14.1",
     "@mui/icons-material": "^9.4.0",
     "@mui/material": "^9.4.0",
+    "csv-parse": "^7.0.2",
     "next": "16.3.3",
     "react": "19.2.8",
     "react-dom": "19.2.8",
