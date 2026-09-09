@@ -37,23 +37,52 @@ export default function MoviesList({ onSelectMovie }: MoviesListProps) {
   );
   const [search, setSearch] = React.useState("");
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const loadingGenresRef = React.useRef(new Set<string>());
 
   const loadMore = React.useCallback((genre: string, page: number) => {
+    if (loadingGenresRef.current.has(genre)) return;
+
+    loadingGenresRef.current.add(genre);
     setRows((prev) => ({
       ...prev,
       [genre]: { ...prev[genre], loading: true },
     }));
-    fetchMoviesByGenre(genre, page, PAGE_SIZE).then(({ items, hasMore }) => {
-      setRows((prev) => ({
-        ...prev,
-        [genre]: {
-          items: page === 1 ? items : [...prev[genre].items, ...items],
-          page,
-          hasMore,
-          loading: false,
-        },
-      }));
-    });
+    fetchMoviesByGenre(genre, page, PAGE_SIZE)
+      .then(({ items, hasMore }) => {
+        setRows((prev) => {
+          const existingIds = new Set(
+            page === 1 ? [] : prev[genre].items.map((movie) => movie.id),
+          );
+          const uniqueItems = items.filter((movie) => {
+            if (existingIds.has(movie.id)) return false;
+            existingIds.add(movie.id);
+            return true;
+          });
+
+          return {
+            ...prev,
+            [genre]: {
+              items:
+                page === 1
+                  ? uniqueItems
+                  : [...prev[genre].items, ...uniqueItems],
+              page,
+              hasMore,
+              loading: false,
+            },
+          };
+        });
+      })
+      .catch((error: unknown) => {
+        console.error(`Failed to load ${genre} movies`, error);
+        setRows((prev) => ({
+          ...prev,
+          [genre]: { ...prev[genre], loading: false },
+        }));
+      })
+      .finally(() => {
+        loadingGenresRef.current.delete(genre);
+      });
   }, []);
 
   React.useEffect(() => {

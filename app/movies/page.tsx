@@ -71,6 +71,7 @@ export default function MoviesPage() {
   const [saving, setSaving] = React.useState(false);
   const [slowDatabase, setSlowDatabase] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [gridMounted, setGridMounted] = React.useState(false);
 
   const runDatabaseRequest = React.useCallback(
     async <T,>(label: string, request: () => Promise<T>) => {
@@ -115,6 +116,11 @@ export default function MoviesPage() {
     const timer = window.setTimeout(() => void loadMovies(), 0);
     return () => window.clearTimeout(timer);
   }, [loadMovies]);
+
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => setGridMounted(true), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const openCreate = () => {
     setEditingMovie(null);
@@ -261,23 +267,31 @@ export default function MoviesPage() {
       )}
 
       <Paper variant="outlined" sx={{ height: 680, width: "100%" }}>
-        <DataGrid
-          rows={movies}
-          columns={columns}
-          loading={loading}
-          showToolbar
-          slotProps={{ toolbar: { showQuickFilter: true } }}
-          pageSizeOptions={[25, 50, 100]}
-          initialState={{
-            pagination: { paginationModel: { pageSize: 25, page: 0 } },
-            sorting: { sortModel: [{ field: "releaseDate", sort: "desc" }] },
-          }}
-          onRowClick={(params) => openEdit(params.row)}
-          sx={{
-            border: 0,
-            "& .MuiDataGrid-row": { cursor: "pointer" },
-          }}
-        />
+        {gridMounted ? (
+          <DataGrid
+            rows={movies}
+            columns={columns}
+            loading={loading}
+            showToolbar
+            slotProps={{ toolbar: { showQuickFilter: true } }}
+            pageSizeOptions={[25, 50, 100]}
+            initialState={{
+              pagination: { paginationModel: { pageSize: 25, page: 0 } },
+              sorting: { sortModel: [{ field: "releaseDate", sort: "desc" }] },
+            }}
+            onRowClick={(params) => openEdit(params.row)}
+            sx={{
+              border: 0,
+              "& .MuiDataGrid-row": { cursor: "pointer" },
+            }}
+          />
+        ) : (
+          <Box sx={{ p: 3 }}>
+            <Typography color="text.secondary">
+              Loading movie grid...
+            </Typography>
+          </Box>
+        )}
       </Paper>
 
       <Drawer

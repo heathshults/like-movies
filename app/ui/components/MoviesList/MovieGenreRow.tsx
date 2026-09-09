@@ -3,6 +3,7 @@
 import * as React from "react";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import Skeleton from "@mui/material/Skeleton";
 import Typography from "@mui/material/Typography";
 import MovieRoundedIcon from "@mui/icons-material/MovieRounded";
 
@@ -30,22 +31,34 @@ export default function MovieGenreRow({
   onSelectMovie,
   onLoadMore,
 }: MovieGenreRowProps) {
-  const sentinelRef = React.useRef<HTMLDivElement | null>(null);
+  const rowRef = React.useRef<HTMLDivElement | null>(null);
+  const endTriggerArmedRef = React.useRef(true);
+
+  const handleScroll = () => {
+    const row = rowRef.current;
+    if (!row) return;
+
+    const reachedEnd =
+      row.scrollLeft + row.clientWidth >= row.scrollWidth - CARD_WIDTH / 2;
+
+    if (!reachedEnd) {
+      endTriggerArmedRef.current = true;
+      return;
+    }
+
+    if (hasMore && !loading && endTriggerArmedRef.current) {
+      endTriggerArmedRef.current = false;
+      onLoadMore();
+    }
+  };
 
   React.useEffect(() => {
-    const sentinel = sentinelRef.current;
-    if (!sentinel || !hasMore || loading) return;
+    endTriggerArmedRef.current = true;
+  }, [movies.length]);
 
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) onLoadMore();
-      },
-      { root: sentinel.parentElement, rootMargin: "0px 600px 0px 0px" },
-    );
-
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [hasMore, loading, onLoadMore]);
+  React.useEffect(() => {
+    rowRef.current?.scrollTo({ left: 0, behavior: "instant" });
+  }, []);
 
   return (
     <Box sx={{ mb: 4 }}>
@@ -53,10 +66,32 @@ export default function MovieGenreRow({
         {genre}
       </Typography>
       <Box
+        ref={rowRef}
         className="MoviesList-row"
-        sx={{ display: "flex", gap: 2, overflowX: "auto", pb: 1 }}
+        onScroll={handleScroll}
+        sx={{
+          display: "flex",
+          gap: 2,
+          overflowX: "auto",
+          pb: 1,
+          direction: "ltr",
+        }}
       >
-        {movies.map((movie) => (
+        {movies.length === 0 && loading
+          ? Array.from({ length: 5 }, (_, index) => (
+              <Skeleton
+                key={`movie-skeleton-${index}`}
+                variant="rounded"
+                animation="wave"
+                sx={{
+                  flex: `0 0 ${CARD_WIDTH}px`,
+                  width: CARD_WIDTH,
+                  height: CARD_HEIGHT,
+                  borderRadius: 1.5,
+                }}
+              />
+            ))
+          : movies.map((movie) => (
           <Box
             key={movie.id}
             onClick={() => onSelectMovie(movie)}
@@ -81,7 +116,7 @@ export default function MovieGenreRow({
               p: 1.5,
             }}
             style={{
-              background: `linear-gradient(135deg, hsla(0, 0%, 0%, 0.91) 32%, hsla(0, 0%, 0%, 0) 100%), url(${movie.posterUrl}) center / cover no-repeat`,
+              background: `linear-gradient(108deg, rgba(0, 0, 0, 0.81) 69%, rgba(0, 0, 0, 0) 100%), url(${movie.posterUrl}) center center / cover no-repeat`,
             }}
           >
             <MovieRoundedIcon
@@ -103,10 +138,9 @@ export default function MovieGenreRow({
               {movie.durationMinutes} min
             </Typography>
           </Box>
-        ))}
+            ))}
         {hasMore && (
           <Box
-            ref={sentinelRef}
             sx={{
               flex: `0 0 ${CARD_WIDTH}px`,
               height: CARD_HEIGHT,
