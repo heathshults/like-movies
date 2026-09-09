@@ -115,11 +115,12 @@ export async function listMovies(
   options: {
     genre?: string;
     search?: string;
+    limit?: number;
   } = {},
 ): Promise<MovieCatalogItem[]> {
-  const { genre, search } = options;
+  const { genre, search, limit } = options;
   const conditions: string[] = [];
-  const parameters: { name: string; value: string }[] = [];
+  const parameters: { name: string; value: string | number }[] = [];
 
   if (genre) {
     conditions.push("c.genre = @genre");
@@ -133,12 +134,31 @@ export async function listMovies(
   const whereClause = conditions.length
     ? `WHERE ${conditions.join(" AND ")}`
     : "";
-  const query = { query: `SELECT * FROM c ${whereClause}`, parameters };
+  const limitClause = limit ? " OFFSET 0 LIMIT @limit" : "";
+  if (limit) {
+    parameters.push({ name: "@limit", value: limit });
+  }
+  const query = {
+    query: `SELECT * FROM c ${whereClause} ORDER BY c.releaseDate DESC${limitClause}`,
+    parameters,
+  };
 
   const { resources } = await catalogContainer.items
     .query<MovieCatalogItem>(query)
     .fetchAll();
   return resources;
+}
+
+export async function createMovie(movie: MovieCatalogItem) {
+  const { resource } = await catalogContainer.items.create(movie);
+  return resource;
+}
+
+export async function updateMovie(movie: MovieCatalogItem) {
+  const { resource } = await catalogContainer
+    .item(movie.id, movie.genre)
+    .replace(movie);
+  return resource;
 }
 
 /**

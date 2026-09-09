@@ -17,14 +17,13 @@ import AccountCircle from "@mui/icons-material/AccountCircle";
 import MailIcon from "@mui/icons-material/Mail";
 import NotificationsIcon from "@mui/icons-material/Notifications";
 import MoreIcon from "@mui/icons-material/MoreVert";
-import { genId } from "@lib/genId";
+import Link from "next/link";
 
 const pages = [
   { name: "Home", path: "/" },
-  { name: "Movies", path: "../../Home/Home" },
+  { name: "Movies", path: "/movies" },
   { name: "DangGum", path: "../../DangGum/DangGum" },
 ];
-const settings = ["Profile", "Account", "Dashboard", "Logout"];
 
 const Search = styled("div")(({ theme }) => ({
   position: "relative",
@@ -109,7 +108,12 @@ export default function Navigation() {
       onClose={handleMenuClose}
     >
       {pages.map((page) => (
-        <MenuItem key={page.name} onClick={handleMenuClose}>
+        <MenuItem
+          key={page.name}
+          component={Link}
+          href={page.path}
+          onClick={handleMenuClose}
+        >
           {page.name}
         </MenuItem>
       ))}
@@ -136,7 +140,12 @@ export default function Navigation() {
       onClose={handleMobileMenuClose}
     >
       {pages.map((page) => (
-        <MenuItem key={page.name} onClick={handleMenuClose}>
+        <MenuItem
+          key={page.name}
+          component={Link}
+          href={page.path}
+          onClick={handleMenuClose}
+        >
           {page.name}
         </MenuItem>
       ))}
@@ -207,7 +216,12 @@ export default function Navigation() {
           </Search>
 
           {pages.map((page) => (
-            <Button key={page.name} onClick={handleMenuClose}>
+            <Button
+              key={page.name}
+              component={Link}
+              href={page.path}
+              onClick={handleMenuClose}
+            >
               {page.name}
             </Button>
           ))}

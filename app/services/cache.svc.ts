@@ -2,8 +2,10 @@ import type { Container, ItemDefinition } from "@azure/cosmos";
 import {
   catalogContainer,
   wifiAccessPointsContainer,
+  createMovie as createMovieInDb,
   listMovies as listMoviesFromDb,
   listMoviesByGenrePage as listMoviesByGenrePageFromDb,
+  updateMovie as updateMovieInDb,
   getMovieById,
   getWifiAccessPoint,
 } from "../lib/db-helper";
@@ -36,8 +38,17 @@ export async function getMovie(
 export async function listMovies(options?: {
   genre?: string;
   search?: string;
+  limit?: number;
 }): Promise<MovieCatalogItem[]> {
   return listMoviesFromDb(options);
+}
+
+export async function createMovie(movie: MovieCatalogItem) {
+  return createMovieInDb(movie);
+}
+
+export async function updateMovie(movie: MovieCatalogItem) {
+  return updateMovieInDb(movie);
 }
 
 export async function listMoviesByGenrePage(
