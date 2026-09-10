@@ -2,7 +2,8 @@ import {
   getSession as getSessionFromDb,
   updatePlaybackTimestamp,
   updateWifiStatus,
-} from "../lib/db-helper";
+} from "../lib/dual-db-helper";
+import type { DataContext } from "../lib/data-context";
 import type { UserSessionItem } from "../api/data/schema";
 
 /**
@@ -12,8 +13,9 @@ import type { UserSessionItem } from "../api/data/schema";
 export async function getSession(
   userId: string,
   deploymentId: string,
+  context: DataContext,
 ): Promise<UserSessionItem | undefined> {
-  return getSessionFromDb(userId, deploymentId);
+  return getSessionFromDb(userId, deploymentId, context);
 }
 
 export async function updatePlaybackPosition(
@@ -21,12 +23,14 @@ export async function updatePlaybackPosition(
   userId: string,
   movieId: string,
   positionSeconds: number,
+  context: DataContext,
 ): Promise<UserSessionItem | undefined> {
   return updatePlaybackTimestamp(
     deploymentId,
     userId,
     movieId,
     positionSeconds,
+    context,
   );
 }
 
@@ -34,6 +38,7 @@ export async function updateSessionWifiStatus(
   deploymentId: string,
   userId: string,
   wifiStatus: UserSessionItem["wifiStatus"],
+  context: DataContext,
 ): Promise<UserSessionItem | undefined> {
-  return updateWifiStatus(deploymentId, userId, wifiStatus);
+  return updateWifiStatus(deploymentId, userId, wifiStatus, context);
 }

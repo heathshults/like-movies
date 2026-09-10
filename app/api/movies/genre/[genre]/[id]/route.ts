@@ -1,46 +1,47 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getMovie, updateMovie } from "../../../services/cache.svc";
-import type { MovieCatalogItem } from "../../data/schema";
+import { getMovie, updateMovie } from "@/app/services/cache.svc";
+import { getDataContext } from "@/app/lib/data-context";
+import type { MovieCatalogItem } from "@/app/api/data/schema";
 
-// GET /api/movies/[id]?genre=Sci-Fi  (genre is the container's partition key)
 export async function GET(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
+  { params }: { params: Promise<{ genre: string; id: string }> },
 ) {
-  const { id } = await params;
-  const genre = request.nextUrl.searchParams.get("genre");
-
-  if (!genre) {
+  const { genre, id } = await params;
+  try {
+    const movie = await getMovie(id, genre, getDataContext(request));
+    return movie
+      ? NextResponse.json(movie)
+      : NextResponse.json({ error: "Movie not found" }, { status: 404 });
+  } catch (error) {
     return NextResponse.json(
-      { error: "Missing required 'genre' query param" },
+      {
+        error: error instanceof Error ? error.message : "Invalid data context.",
+      },
       { status: 400 },
     );
   }
-
-  const movie = await getMovie(id, genre);
-  if (!movie) {
-    return NextResponse.json({ error: "Movie not found" }, { status: 404 });
-  }
-  return NextResponse.json(movie);
 }
 
-// PATCH /api/movies/[id]
 export async function PATCH(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
+  { params }: { params: Promise<{ genre: string; id: string }> },
 ) {
-  const { id } = await params;
+  const { genre, id } = await params;
   const body = await request.json();
-  const genre = body.genre;
-
-  if (typeof genre !== "string" || !genre.trim()) {
+  let context;
+  try {
+    context = getDataContext(request, body);
+  } catch (error) {
     return NextResponse.json(
-      { error: "Missing required 'genre' in request body" },
+      {
+        error: error instanceof Error ? error.message : "Invalid data context.",
+      },
       { status: 400 },
     );
   }
 
-  const existingMovie = await getMovie(id, genre);
+  const existingMovie = await getMovie(id, genre, context);
   if (!existingMovie) {
     return NextResponse.json({ error: "Movie not found" }, { status: 404 });
   }
@@ -76,12 +77,13 @@ export async function PATCH(
   };
 
   try {
-    const updatedMovie = await updateMovie(movie);
-    return NextResponse.json(updatedMovie);
+    return NextResponse.json(await updateMovie(movie, context));
   } catch (error) {
-    console.error("Failed to update movie", error);
     return NextResponse.json(
-      { error: "Failed to update movie" },
+      {
+        error:
+          error instanceof Error ? error.message : "Unable to update movie.",
+      },
       { status: 500 },
     );
   }

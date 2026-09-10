@@ -1,35 +1,38 @@
 import { NextRequest, NextResponse } from "next/server";
-import {
-  createMovie,
-  listMovies,
-  listMoviesByGenrePage,
-} from "../../services/cache.svc";
+import { createMovie, listMovies } from "../../services/cache.svc";
 import type { MovieCatalogItem } from "../data/schema";
+import { getDataContext } from "../../lib/data-context";
 
-// GET /api/movies?genre=Sci-Fi&page=1&pageSize=15 -> paginated { items, hasMore }
-// GET /api/movies?search=matrix -> unpaginated array (search spans all genres)
+// GET /api/movies/limit/500 -> unpaginated array
 export async function GET(request: NextRequest) {
-  const genre = request.nextUrl.searchParams.get("genre") ?? undefined;
-  const search = request.nextUrl.searchParams.get("search") ?? undefined;
-  const requestedLimit = Number(request.nextUrl.searchParams.get("limit"));
-  const limit = Number.isFinite(requestedLimit)
-    ? Math.min(Math.max(Math.floor(requestedLimit), 1), 500)
-    : undefined;
-
-  if (genre && !search) {
-    const page = Number(request.nextUrl.searchParams.get("page")) || 1;
-    const pageSize = Number(request.nextUrl.searchParams.get("pageSize")) || 15;
-    const result = await listMoviesByGenrePage(genre, page, pageSize);
-    return NextResponse.json(result);
+  try {
+    const context = getDataContext(request);
+    const movies = await listMovies({ limit: 500 }, context);
+    return NextResponse.json(movies);
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error: error instanceof Error ? error.message : "Invalid data context.",
+      },
+      { status: 400 },
+    );
   }
-
-  const movies = await listMovies({ genre, search, limit });
-  return NextResponse.json(movies);
 }
 
 // POST /api/movies
 export async function POST(request: NextRequest) {
   const body = await request.json();
+  let context;
+  try {
+    context = getDataContext(request, body);
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error: error instanceof Error ? error.message : "Invalid data context.",
+      },
+      { status: 400 },
+    );
+  }
   const requiredFields = ["id", "title", "genre", "releaseDate"] as const;
   const missingField = requiredFields.find(
     (field) => typeof body[field] !== "string" || !body[field].trim(),
@@ -61,7 +64,7 @@ export async function POST(request: NextRequest) {
   };
 
   try {
-    const createdMovie = await createMovie(movie);
+    const createdMovie = await createMovie(movie, context);
     return NextResponse.json(createdMovie, { status: 201 });
   } catch (error) {
     console.error("Failed to create movie", error);

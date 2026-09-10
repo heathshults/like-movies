@@ -24,6 +24,7 @@ import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import type { MovieCatalogItem } from "../api/data/schema";
 import { GENRES } from "../config/genres";
 import { genId } from "../lib/genId";
+import { useDatabaseSelection } from "../ui/DatabaseSelectionContext";
 
 const SLOW_RESPONSE_MS = 2_000;
 const EMPTY_DRAFT: {
@@ -72,6 +73,20 @@ export default function MoviesPage() {
   const [slowDatabase, setSlowDatabase] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [gridMounted, setGridMounted] = React.useState(false);
+  const { dataStore } = useDatabaseSelection();
+  const [databaseName, setDatabaseName] = React.useState(
+    "EntertainmentSystemDB",
+  );
+  const [collectionName, setCollectionName] = React.useState("movieCatalog");
+
+  const dataHeaders = React.useMemo(
+    () => ({
+      "X-Data-Store": dataStore,
+      "X-Data-Database": databaseName,
+      "X-Data-Collection": collectionName,
+    }),
+    [dataStore, databaseName, collectionName],
+  );
 
   const runDatabaseRequest = React.useCallback(
     async <T,>(label: string, request: () => Promise<T>) => {
@@ -96,7 +111,9 @@ export default function MoviesPage() {
     setError(null);
     try {
       const result = await runDatabaseRequest("list", async () => {
-        const response = await fetch("/api/movies?limit=500");
+        const response = await fetch("/api/movies/limit/500", {
+          headers: dataHeaders,
+        });
         if (!response.ok) throw new Error("Unable to load movies.");
         return response.json() as Promise<MovieCatalogItem[]>;
       });
@@ -110,7 +127,7 @@ export default function MoviesPage() {
     } finally {
       setLoading(false);
     }
-  }, [runDatabaseRequest]);
+  }, [dataHeaders, runDatabaseRequest]);
 
   React.useEffect(() => {
     const timer = window.setTimeout(() => void loadMovies(), 0);
@@ -169,12 +186,20 @@ export default function MoviesPage() {
         editingMovie ? "update" : "create",
         async () => {
           const response = await fetch(
-            editingMovie ? `/api/movies/${editingMovie.id}` : "/api/movies",
+            editingMovie
+              ? `/api/movies/genre/${encodeURIComponent(editingMovie.genre)}/${editingMovie.id}`
+              : "/api/movies",
             {
               method: editingMovie ? "PATCH" : "POST",
-              headers: { "Content-Type": "application/json" },
+              headers: {
+                "Content-Type": "application/json",
+                ...dataHeaders,
+              },
               body: JSON.stringify({
                 ...payload,
+                dataStore,
+                database: databaseName,
+                collection: collectionName,
                 ...(editingMovie ? {} : { id: `movie_${genId()}` }),
               }),
             },
@@ -247,8 +272,7 @@ export default function MoviesPage() {
             Movie Catalog
           </Typography>
           <Typography color="text.secondary">
-            EntertainmentSystemDB / movieCatalog / partition key: genre /
-            slow-response threshold: 2 seconds
+            Choose the backing document store for this management view.
           </Typography>
         </Box>
         <Button
@@ -259,6 +283,30 @@ export default function MoviesPage() {
           Add movie
         </Button>
       </Box>
+      <Paper sx={{ p: 2, mb: 3 }}>
+        <Stack direction={{ xs: "column", md: "row" }} spacing={2}>
+          <TextField
+            size="small"
+            label="Database name"
+            value={databaseName}
+            onChange={(event) => setDatabaseName(event.target.value)}
+          />
+          <FormControl size="small" sx={{ minWidth: 220 }}>
+            <InputLabel id="collection-label">Collection</InputLabel>
+            <Select
+              labelId="collection-label"
+              value={collectionName}
+              label="Collection"
+              onChange={(event) => setCollectionName(event.target.value)}
+            >
+              <MenuItem value="movieCatalog">movieCatalog</MenuItem>
+              <MenuItem value="userSessions">userSessions</MenuItem>
+              <MenuItem value="users">users</MenuItem>
+              <MenuItem value="wifiAccessPoints">wifiAccessPoints</MenuItem>
+            </Select>
+          </FormControl>
+        </Stack>
+      </Paper>
 
       {error && !drawerOpen && (
         <Alert severity="error" sx={{ mb: 2 }}>

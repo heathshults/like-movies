@@ -12,6 +12,18 @@ import type { MovieCatalogItem } from "../../../api/data/schema";
 const CARD_HEIGHT = 400;
 const CARD_WIDTH = Math.round((CARD_HEIGHT * 9) / 16); // 9:16 poster ratio
 
+function normalizePosterUrl(posterUrl: string) {
+  if (!posterUrl.startsWith("/api/posters?path=")) return posterUrl;
+
+  const encodedPath = posterUrl.slice("/api/posters?path=".length);
+  const path = decodeURIComponent(encodedPath);
+  const segments = path
+    .split("/")
+    .filter(Boolean)
+    .map((segment) => encodeURIComponent(segment));
+  return `/api/posters/${segments.join("/")}`;
+}
+
 export interface MovieGenreRowProps {
   genre: string;
   movies: MovieCatalogItem[];
@@ -91,54 +103,81 @@ export default function MovieGenreRow({
                 }}
               />
             ))
-          : movies.map((movie) => (
-          <Box
-            key={movie.id}
-            onClick={() => onSelectMovie(movie)}
-            sx={{
-              flex: `0 0 ${CARD_WIDTH}px`,
-              width: CARD_WIDTH,
-              height: CARD_HEIGHT,
-              borderRadius: 1.5,
-              cursor: "pointer",
-              position: "relative",
-              overflow: "hidden",
-              border:
-                selectedId === movie.id
-                  ? "3px solid #e50914"
-                  : "3px solid transparent",
-              transition: "transform 150ms ease, border-color 150ms ease",
-              "&:hover": { transform: "scale(1.04)", zIndex: 1 },
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: "flex-end",
-              color: "#fff",
-              p: 1.5,
-            }}
-            style={{
-              background: `linear-gradient(108deg, rgba(0, 0, 0, 0.81) 69%, rgba(0, 0, 0, 0) 100%), url(${movie.posterUrl}) center center / cover no-repeat`,
-            }}
-          >
-            <MovieRoundedIcon
-              sx={{
-                position: "absolute",
-                top: 12,
-                right: 12,
-                opacity: 0.5,
-              }}
-            />
-            <Typography
-              variant="subtitle2"
-              sx={{ fontWeight: 600, lineHeight: 1.2 }}
-            >
-              {movie.title}
-            </Typography>
-            <Typography variant="caption" sx={{ opacity: 0.75 }}>
-              {movie.releaseDate ? `${movie.releaseDate} • ` : ""}
-              {movie.durationMinutes} min
-            </Typography>
-          </Box>
-            ))}
+          : movies.map((movie) => {
+              // Existing documents may still contain the pre-migration poster URL.
+              // Normalize it at the display boundary while the data is reseeded.
+              const posterUrl = normalizePosterUrl(movie.posterUrl);
+              return (
+                <Box
+                  key={movie.id}
+                  onClick={() => onSelectMovie(movie)}
+                  className="MoviesList-card"
+                  sx={{
+                    flex: `0 0 ${CARD_WIDTH}px`,
+                    width: CARD_WIDTH,
+                    height: CARD_HEIGHT,
+                    borderRadius: 1.5,
+                    cursor: "pointer",
+                    position: "relative",
+                    overflow: "hidden",
+                    outline: "3px solid #111",
+                    // border:
+                    //   selectedId === movie.id
+                    //     ? "3px solid #e50914"
+                    //     : "3px solid #111",
+                    transition: "transform 150ms ease, border-color 150ms ease",
+                    "&::after": {
+                      content: '""',
+                      position: "absolute",
+                      inset: 0,
+                      background:
+                        "linear-gradient(108deg,  rgba(0, 0, 0, 0.79) 45%, rgba(0, 0, 0, 0) 100%)",
+                      opacity: 1,
+                      transition: "opacity .25s ease",
+                      pointerEvents: "none",
+                    },
+                    "&:hover": {
+                      transform: "scale(1.04)",
+                      zIndex: 1,
+                      outline: "3px solid #e50914",
+                    },
+                    "&:hover::after": { opacity: 0 },
+                    "&:focus": { outline: "3px solid #e50914" },
+                    display: "flex",
+                    flexDirection: "column",
+                    justifyContent: "flex-end",
+                    color: "#fff",
+                    p: 1.5,
+                  }}
+                  style={{
+                    background: `url(${posterUrl}) center center / cover no-repeat`,
+                  }}
+                >
+                  <MovieRoundedIcon
+                    sx={{
+                      position: "absolute",
+                      top: 12,
+                      right: 12,
+                      opacity: 0.5,
+                      zIndex: 1,
+                    }}
+                  />
+                  <Typography
+                    variant="subtitle2"
+                    sx={{ fontWeight: 600, lineHeight: 1.2, zIndex: 1 }}
+                  >
+                    {movie.title}
+                  </Typography>
+                  <Typography
+                    variant="caption"
+                    sx={{ opacity: 0.75, zIndex: 1 }}
+                  >
+                    {movie.releaseDate ? `${movie.releaseDate} • ` : ""}
+                    {movie.durationMinutes} min
+                  </Typography>
+                </Box>
+              );
+            })}
         {hasMore && (
           <Box
             sx={{

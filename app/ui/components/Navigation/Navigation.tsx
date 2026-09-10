@@ -18,6 +18,7 @@ import MailIcon from "@mui/icons-material/Mail";
 import NotificationsIcon from "@mui/icons-material/Notifications";
 import MoreIcon from "@mui/icons-material/MoreVert";
 import Link from "next/link";
+import { useDatabaseSelection } from "../../DatabaseSelectionContext";
 
 const pages = [
   { name: "Home", path: "/" },
@@ -66,6 +67,7 @@ const StyledInputBase = styled(InputBase)(({ theme }) => ({
 }));
 
 export default function Navigation() {
+  const { dataStore, setDataStore } = useDatabaseSelection();
   const [anchorEl, setAnchorEl] = React.useState<null | HTMLElement>(null);
   const [mobileMoreAnchorEl, setMobileMoreAnchorEl] =
     React.useState<null | HTMLElement>(null);
@@ -186,7 +188,7 @@ export default function Navigation() {
 
   return (
     <Box sx={{ flexGrow: 1 }}>
-      <AppBar position="static">
+      <AppBar position="static" sx={{ backgroundColor: "#333", width: "100%" }}>
         <Toolbar>
           <IconButton
             size="large"
@@ -225,6 +227,32 @@ export default function Navigation() {
               {page.name}
             </Button>
           ))}
+
+          <Box sx={{ display: "flex", gap: 1, ml: 2, flexWrap: "wrap" }}>
+            <Button
+              color="inherit"
+              variant={dataStore === "mongo" ? "contained" : "text"}
+              onClick={() => setDataStore("mongo")}
+              sx={{
+                backgroundColor: dataStore === "mongo" ? "#555" : "transparent",
+                "&:hover": { backgroundColor: "#666" },
+              }}
+            >
+              Use MongoType
+            </Button>
+            <Button
+              color="inherit"
+              variant={dataStore === "cosmos" ? "contained" : "text"}
+              onClick={() => setDataStore("cosmos")}
+              sx={{
+                backgroundColor:
+                  dataStore === "cosmos" ? "#555" : "transparent",
+                "&:hover": { backgroundColor: "#666" },
+              }}
+            >
+              Use Cosmos type
+            </Button>
+          </Box>
 
           <Box sx={{ flexGrow: 1 }} />
           <Box sx={{ display: { xs: "none", md: "flex" } }}>

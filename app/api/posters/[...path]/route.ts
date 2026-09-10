@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 
 const TMDB_IMAGE_BASE_URL = "https://image.tmdb.org/t/p/w500";
 const POSTER_CACHE_DIR = path.join(
@@ -11,10 +11,9 @@ const POSTER_CACHE_DIR = path.join(
   "tmdb",
 );
 
-function normalizePosterPath(rawPath: string | null): string | undefined {
-  if (!rawPath) return undefined;
-  if (rawPath.includes("\\") || rawPath.includes("..")) return undefined;
-
+function normalizePosterPath(rawPath: string | undefined): string | undefined {
+  if (!rawPath || rawPath.includes("\\") || rawPath.includes(".."))
+    return undefined;
   const normalizedPath = path.posix
     .normalize(`/${rawPath}`)
     .replace(/^\/+/, "");
@@ -29,10 +28,12 @@ function contentTypeFor(filePath: string) {
   return "image/jpeg";
 }
 
-export async function GET(request: NextRequest) {
-  const posterPath = normalizePosterPath(
-    request.nextUrl.searchParams.get("path"),
-  );
+export async function GET(
+  _request: Request,
+  { params }: { params: Promise<{ path?: string[] }> },
+) {
+  const { path: pathSegments } = await params;
+  const posterPath = normalizePosterPath(pathSegments?.join("/"));
   if (!posterPath) {
     return NextResponse.json({ error: "Invalid poster path" }, { status: 400 });
   }
@@ -51,15 +52,13 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch {
-    const remoteUrl = `${TMDB_IMAGE_BASE_URL}/${posterPath}`;
-    const response = await fetch(remoteUrl);
+    const response = await fetch(`${TMDB_IMAGE_BASE_URL}/${posterPath}`);
     if (!response.ok) {
       return NextResponse.json(
         { error: `Poster not found: ${response.status}` },
         { status: response.status },
       );
     }
-
     const contentType =
       response.headers.get("content-type") ?? contentTypeFor(localFilePath);
     if (!contentType.startsWith("image/")) {
@@ -68,11 +67,9 @@ export async function GET(request: NextRequest) {
         { status: 502 },
       );
     }
-
     const file = Buffer.from(await response.arrayBuffer());
     await mkdir(path.dirname(localFilePath), { recursive: true });
     await writeFile(localFilePath, file);
-
     return new NextResponse(file, {
       headers: {
         "content-type": contentType,

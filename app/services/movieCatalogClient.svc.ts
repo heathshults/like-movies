@@ -3,6 +3,12 @@ import type { MovieCatalogItem } from "../api/data/schema";
 import { cacheLife, cacheTag } from "next/cache";
 import { getBaseUrl } from "../lib/getBaseUrl";
 
+const MOVIE_HEADERS = {
+  "X-Data-Store": "mongo",
+  "X-Data-Database": "EntertainmentSystemDB",
+  "X-Data-Collection": "movieCatalog",
+};
+
 export interface MoviesPage {
   items: MovieCatalogItem[];
   hasMore: boolean;
@@ -22,12 +28,10 @@ export async function fetchMoviesByGenre(
   "use cache";
   cacheLife("hours");
   cacheTag("movies");
-  const params = new URLSearchParams({
-    genre,
-    page: String(page),
-    pageSize: String(pageSize),
-  });
-  const res = await fetch(`${getBaseUrl()}/api/movies?${params}`);
+  const res = await fetch(
+    `${getBaseUrl()}/api/movies/genre/${encodeURIComponent(genre)}/page/${page}/size/${pageSize}`,
+    { headers: MOVIE_HEADERS },
+  );
   if (!res.ok) {
     throw new Error(`Failed to fetch movies: ${res.status}`);
   }

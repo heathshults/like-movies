@@ -2,8 +2,13 @@
 
 import * as React from "react";
 import Box from "@mui/material/Box";
+import Dialog from "@mui/material/Dialog";
+import DialogContent from "@mui/material/DialogContent";
+import DialogTitle from "@mui/material/DialogTitle";
+import IconButton from "@mui/material/IconButton";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
+import CloseIcon from "@mui/icons-material/Close";
 import SearchIcon from "@mui/icons-material/Search";
 
 import "./MoviesList.css";
@@ -37,6 +42,8 @@ export default function MoviesList({ onSelectMovie }: MoviesListProps) {
   );
   const [search, setSearch] = React.useState("");
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const [selectedMovie, setSelectedMovie] =
+    React.useState<MovieCatalogItem | null>(null);
   const loadingGenresRef = React.useRef(new Set<string>());
 
   const loadMore = React.useCallback((genre: string, page: number) => {
@@ -104,6 +111,7 @@ export default function MoviesList({ onSelectMovie }: MoviesListProps) {
 
   const handleSelect = (movie: MovieCatalogItem) => {
     setSelectedId(movie.id);
+    setSelectedMovie(movie);
     onSelectMovie?.(movie);
   };
 
@@ -146,6 +154,52 @@ export default function MoviesList({ onSelectMovie }: MoviesListProps) {
           onLoadMore={() => loadMore(genre, row.page + 1)}
         />
       ))}
+
+      <Dialog
+        open={selectedMovie !== null}
+        onClose={() => setSelectedMovie(null)}
+        fullWidth
+        maxWidth="md"
+        aria-labelledby="movie-video-dialog-title"
+        slotProps={{
+          backdrop: {
+            sx: {
+              backdropFilter: "blur(8px)",
+              backgroundColor: "rgba(0, 0, 0, 0.55)",
+            },
+          },
+          paper: {
+            sx: {
+              backgroundColor: "#050505ff",
+              color: "#fff",
+            },
+          },
+        }}
+      >
+        <DialogTitle id="movie-video-dialog-title" sx={{ pr: 6 }}>
+          {selectedMovie?.title ?? "Movie preview"}
+          <IconButton
+            aria-label="Close video"
+            onClick={() => setSelectedMovie(null)}
+            sx={{ position: "absolute", right: 8, top: 8 }}
+          >
+            <CloseIcon />
+          </IconButton>
+        </DialogTitle>
+        <DialogContent sx={{ p: { xs: 1, sm: 2 } }}>
+          {selectedMovie && (
+            <Box
+              component="video"
+              key={selectedMovie.id}
+              src="/video/sample-video.mov"
+              controls
+              autoPlay
+              playsInline
+              sx={{ display: "block", width: "100%", maxHeight: "70vh" }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
     </Box>
   );
 }

@@ -1,5 +1,5 @@
 import { createReadStream, existsSync } from "node:fs";
-import { Container, CosmosClient } from "@azure/cosmos";
+import { Collection, MongoClient } from "mongodb";
 import { parse } from "csv-parse";
 import type {
   MovieCatalogItem,
@@ -8,12 +8,9 @@ import type {
 } from "./api/data/schema";
 import { GENRES } from "./config/genres";
 
-// Replace with your actual Azure Cosmos DB connection details or local emulator string.
-// Default targets the emulator's host-mapped port from docker-compose.yml (9900:8081); overridden inside the cosmos-api container.
 const CONNECTION_STRING =
-  process.env.COSMOS_CONNECTION_STRING ||
-  "AccountEndpoint=http://localhost:9900/;AccountKey=C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==";
-const DATABASE_ID = "EntertainmentSystemDB";
+  process.env.MONGO_CONNECTION_STRING?.trim() || undefined;
+const DATABASE_ID = process.env.MONGO_DATABASE ?? "EntertainmentSystemDB";
 const MOVIE_COUNT = process.env.MOVIE_COUNT
   ? Number(process.env.MOVIE_COUNT)
   : undefined;
@@ -34,7 +31,14 @@ const SEED_CONCURRENCY = 200;
 const PLACEHOLDER_VIDEO_URL =
   process.env.PLACEHOLDER_VIDEO_URL || "http://localhost:8082/sample.mp4";
 
-const client = new CosmosClient(CONNECTION_STRING);
+if (!CONNECTION_STRING) {
+  throw new Error(
+    "MONGO_CONNECTION_STRING must be set when using the Cosmos DB MongoDB API.",
+  );
+}
+
+const client = new MongoClient(CONNECTION_STRING);
+const database = client.db(DATABASE_ID);
 
 interface MovieSourceEntry {
   id: string;
@@ -228,7 +232,11 @@ function buildMovie(
     durationMinutes: sourceMovie.runtime || 80 + (index % 60),
     releaseDate: sourceMovie.releaseDate,
     videoUrl: PLACEHOLDER_VIDEO_URL,
-    posterUrl: `/api/posters?path=${encodeURIComponent(sourceMovie.posterPath)}`,
+    posterUrl: `/api/posters/${sourceMovie.posterPath
+      .split("/")
+      .filter(Boolean)
+      .map((segment) => encodeURIComponent(segment))
+      .join("/")}`,
     description:
       sourceMovie.overview ||
       `A ${genre.toLowerCase()} story: ${sourceMovie.title}.`,
@@ -313,22 +321,20 @@ async function upsertInBatches<T extends object>(
   }
 }
 
-async function getItemCount(container: Container): Promise<number> {
-  const { resources } = await container.items
-    .query<number>("SELECT VALUE COUNT(1) FROM c")
-    .fetchAll();
-
-  return resources[0] ?? 0;
+async function getItemCount<T extends object>(
+  collection: Collection<T>,
+): Promise<number> {
+  return collection.countDocuments();
 }
 
 async function seedIfMissing<T extends object>(
   label: string,
-  container: Container,
+  collection: Collection<T>,
   expectedCount: number,
   items: T[],
   upsert: (item: T) => Promise<unknown>,
 ) {
-  const existingCount = await getItemCount(container);
+  const existingCount = await getItemCount(collection);
 
   if (!FORCE_RESEED && existingCount >= expectedCount) {
     console.log(`   🔹 ${label} already seeded (${existingCount} found)`);
@@ -343,7 +349,9 @@ async function seedIfMissing<T extends object>(
   console.log(`   🔹 Seeded ${items.length} ${label}`);
 }
 
-async function seedAllMoviesFromCsv(container: Container): Promise<number> {
+async function seedAllMoviesFromCsv(
+  collection: Collection<MovieCatalogItem>,
+): Promise<number> {
   const parser = createMovieCsvParser(MOVIE_DATABASE_FILE);
   let parsedCount = 0;
   let skippedCount = 0;
@@ -355,7 +363,9 @@ async function seedAllMoviesFromCsv(container: Container): Promise<number> {
     const currentBatch = batch;
     batch = [];
     await upsertInBatches(currentBatch, (movie) =>
-      container.items.upsert(movie),
+      collection.replaceOne({ id: movie.id, genre: movie.genre }, movie, {
+        upsert: true,
+      }),
     );
     seededCount += currentBatch.length;
     if (seededCount % 10_000 === 0) {
@@ -384,86 +394,67 @@ async function seedAllMoviesFromCsv(container: Container): Promise<number> {
   return seededCount;
 }
 
+async function ensureCollection(name: string, shardKey: string) {
+  const exists = await database
+    .listCollections({ name }, { nameOnly: true })
+    .hasNext();
+  if (exists) return;
+
+  await database.createCollection(name);
+  console.log(`📦 Collection created: "${name}" (key field: ${shardKey})`);
+}
+
 async function initializeDatabase() {
   console.log("🎬 Initializing Cosmos DB Layer...");
 
   try {
-    // 1. Create Database
-    const { database } = await client.databases.createIfNotExists({
-      id: DATABASE_ID,
-    });
-    console.log(`✅ Database validated: "${database.id}"`);
+    await ensureCollection("movieCatalog", "genre");
+    await ensureCollection("userSessions", "deploymentId");
+    await ensureCollection("users", "id");
+    await ensureCollection("wifiAccessPoints", "deploymentId");
 
-    // 2. Create Movie Catalog Container
-    let { container: catalogContainer } =
-      await database.containers.createIfNotExists({
-        id: "movieCatalog",
-        partitionKey: { paths: ["/genre"] },
-      });
-    console.log(
-      `📦 Container validated: "${catalogContainer.id}" (Partition: /genre)`,
-    );
+    const catalogCollection =
+      database.collection<MovieCatalogItem>("movieCatalog");
+    const sessionCollection = database.collection("userSessions");
+    const usersCollection = database.collection<UserProfile>("users");
+    const wifiAccessPointsCollection =
+      database.collection<WifiAccessPointProfile>("wifiAccessPoints");
+
+    await catalogCollection.createIndex({ genre: 1, releaseDate: -1 });
+    await sessionCollection.createIndex({ id: 1, deploymentId: 1 });
+    console.log(`✅ MongoDB database validated: "${DATABASE_ID}"`);
+
     if (FORCE_RESEED) {
-      console.log("♻️ Recreating movieCatalog for a clean movie reseed...");
-      await catalogContainer.delete();
-      const recreatedCatalog = await database.containers.createIfNotExists({
-        id: "movieCatalog",
-        partitionKey: { paths: ["/genre"] },
-      });
-      catalogContainer = recreatedCatalog.container;
+      console.log("♻️ Clearing movieCatalog for a clean movie reseed...");
+      await catalogCollection.deleteMany({});
     }
-
-    // 3. Create User Sessions Container (With Native TTL enabled)
-    const { container: sessionContainer } =
-      await database.containers.createIfNotExists({
-        id: "userSessions",
-        partitionKey: { paths: ["/deploymentId"] },
-        defaultTtl: -1, // Enables TTL capability on the container level
-      });
-    console.log(
-      `📦 Container validated: "${sessionContainer.id}" (Partition: /deploymentId, TTL enabled)`,
-    );
-
-    // 4. Create Users Container
-    const { container: usersContainer } =
-      await database.containers.createIfNotExists({
-        id: "users",
-        partitionKey: { paths: ["/id"] },
-      });
-    console.log(
-      `📦 Container validated: "${usersContainer.id}" (Partition: /id)`,
-    );
-
-    // 5. Create Wi-Fi Access Points Container
-    const { container: wifiAccessPointsContainer } =
-      await database.containers.createIfNotExists({
-        id: "wifiAccessPoints",
-        partitionKey: { paths: ["/deploymentId"] },
-      });
-    console.log(
-      `📦 Container validated: "${wifiAccessPointsContainer.id}" (Partition: /deploymentId)`,
-    );
 
     // 6. Seed Wi-Fi Access Points when the persisted volume is empty or incomplete
     await seedIfMissing(
       "wifi access points",
-      wifiAccessPointsContainer,
+      wifiAccessPointsCollection,
       SAMPLE_WIFI_ACCESS_POINTS.length,
       SAMPLE_WIFI_ACCESS_POINTS,
-      (ap) => wifiAccessPointsContainer.items.upsert(ap),
+      (ap) =>
+        wifiAccessPointsCollection.replaceOne(
+          { id: ap.id, deploymentId: ap.deploymentId },
+          ap,
+          { upsert: true },
+        ),
     );
 
     // 7. Seed Users when the persisted volume is empty or incomplete
     await seedIfMissing(
       "users",
-      usersContainer,
+      usersCollection,
       SAMPLE_USERS.length,
       SAMPLE_USERS,
-      (user) => usersContainer.items.upsert(user),
+      (user) =>
+        usersCollection.replaceOne({ id: user.id }, user, { upsert: true }),
     );
 
     // 8. Seed Movie Catalog from the CSV export when missing/incomplete
-    const existingMovieCount = await getItemCount(catalogContainer);
+    const existingMovieCount = await getItemCount(catalogCollection);
     if (FORCE_RESEED || existingMovieCount === 0) {
       console.log(`📖 Reading movie database from "${MOVIE_DATABASE_FILE}"...`);
 
@@ -479,14 +470,19 @@ async function initializeDatabase() {
         );
         await seedIfMissing(
           "movies",
-          catalogContainer,
+          catalogCollection,
           MOVIE_COUNT,
           movies,
-          (movie) => catalogContainer.items.upsert(movie),
+          (movie) =>
+            catalogCollection.replaceOne(
+              { id: movie.id, genre: movie.genre },
+              movie,
+              { upsert: true },
+            ),
         );
       } else {
         console.log("🌱 Seeding all importable movies from CSV...");
-        const seededCount = await seedAllMoviesFromCsv(catalogContainer);
+        const seededCount = await seedAllMoviesFromCsv(catalogCollection);
         if (seededCount === 0) {
           throw new Error(
             "No importable movies found in the CSV (expected id/title/poster columns).",
