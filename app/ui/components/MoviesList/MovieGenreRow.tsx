@@ -73,7 +73,7 @@ export default function MovieGenreRow({
   }, []);
 
   return (
-    <Box sx={{ mb: 4 }}>
+    <Box sx={{ mb: 4, width: "100%" }}>
       <Typography variant="h6" sx={{ mb: 1.5, fontWeight: 600 }}>
         {genre}
       </Typography>
@@ -87,6 +87,7 @@ export default function MovieGenreRow({
           overflowX: "auto",
           pb: 1,
           direction: "ltr",
+          width: "100%",
         }}
       >
         {movies.length === 0 && loading
@@ -120,11 +121,10 @@ export default function MovieGenreRow({
                     cursor: "pointer",
                     position: "relative",
                     overflow: "hidden",
-                    outline: "3px solid #111",
-                    // border:
-                    //   selectedId === movie.id
-                    //     ? "3px solid #e50914"
-                    //     : "3px solid #111",
+                    outline:
+                      selectedId === movie.id
+                        ? "3px solid #0078D2"
+                        : "3px solid #111",
                     transition: "transform 150ms ease, border-color 150ms ease",
                     "&::after": {
                       content: '""',
@@ -150,7 +150,10 @@ export default function MovieGenreRow({
                     p: 1.5,
                   }}
                   style={{
-                    background: `url(${posterUrl}) center center / cover no-repeat`,
+                    backgroundImage: `url(${posterUrl})`,
+                    backgroundPosition: "center center",
+                    backgroundSize: "cover",
+                    backgroundRepeat: "no-repeat",
                   }}
                 >
                   <MovieRoundedIcon
@@ -158,8 +161,9 @@ export default function MovieGenreRow({
                       position: "absolute",
                       top: 12,
                       right: 12,
-                      opacity: 0.5,
+                      opacity: 0.2,
                       zIndex: 1,
+                      fill: "#d5b513b3",
                     }}
                   />
                   <Typography

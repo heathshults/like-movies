@@ -37,3 +37,42 @@ export async function fetchMoviesByGenre(
   }
   return res.json();
 }
+
+/**
+ * Fetch personalized movie recommendations for a user based on their profile and favorite genres.
+ */
+export async function fetchUserRecommendations(
+  userId = "user_001",
+): Promise<MovieCatalogItem[]> {
+  try {
+    const res = await fetch(
+      `${getBaseUrl()}/api/users/${encodeURIComponent(userId)}/recommendations`,
+      { headers: { ...MOVIE_HEADERS, "X-Data-Collection": "users" } },
+    );
+    if (!res.ok) return [];
+    return res.json();
+  } catch (err) {
+    console.warn("Failed to fetch user recommendations", err);
+    return [];
+  }
+}
+
+/**
+ * Fetch companion recommendations for a specific movie.
+ */
+export async function fetchMovieRecommendations(
+  genre: string,
+  movieId: string,
+): Promise<{ movieId: string; title: string }[]> {
+  try {
+    const res = await fetch(
+      `${getBaseUrl()}/api/movies/genre/${encodeURIComponent(genre)}/${encodeURIComponent(movieId)}/recommendations`,
+      { headers: MOVIE_HEADERS },
+    );
+    if (!res.ok) return [];
+    return res.json();
+  } catch (err) {
+    console.warn("Failed to fetch movie recommendations", err);
+    return [];
+  }
+}

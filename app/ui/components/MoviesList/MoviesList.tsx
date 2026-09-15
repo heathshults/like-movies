@@ -2,20 +2,30 @@
 
 import * as React from "react";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Card from "@mui/material/Card";
+import Chip from "@mui/material/Chip";
 import Dialog from "@mui/material/Dialog";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
 import IconButton from "@mui/material/IconButton";
+import LinearProgress from "@mui/material/LinearProgress";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import CloseIcon from "@mui/icons-material/Close";
+import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import SearchIcon from "@mui/icons-material/Search";
+import AccessTimeIcon from "@mui/icons-material/AccessTime";
 
 import "./MoviesList.css";
 import MovieGenreRow from "./MovieGenreRow";
-import { fetchMoviesByGenre } from "../../../services/movieCatalogClient.svc";
+import {
+  fetchMoviesByGenre,
+  fetchUserRecommendations,
+} from "../../../services/movieCatalogClient.svc";
 import type { MovieCatalogItem } from "../../../api/data/schema";
 import { GENRES } from "../../../config/genres";
+import { useSession } from "../../SessionContext";
 
 const PAGE_SIZE = 15;
 
@@ -40,11 +50,33 @@ export default function MoviesList({ onSelectMovie }: MoviesListProps) {
       ]),
     ),
   );
+  const { session, updatePlayback, userId } = useSession();
   const [search, setSearch] = React.useState("");
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [selectedMovie, setSelectedMovie] =
     React.useState<MovieCatalogItem | null>(null);
+  const [recommendations, setRecommendations] = React.useState<
+    MovieCatalogItem[]
+  >([]);
+  const [recommendationsLoading, setRecommendationsLoading] =
+    React.useState(true);
   const loadingGenresRef = React.useRef(new Set<string>());
+  const videoRef = React.useRef<HTMLVideoElement | null>(null);
+  const initialSeekDoneRef = React.useRef(false);
+
+  const currentPlayback = session?.currentPlayback;
+
+  // Find movie corresponding to current playback across all loaded rows
+  const continueWatchingMovie = React.useMemo(() => {
+    if (!currentPlayback?.movieId) return null;
+    for (const genre of GENRES) {
+      const match = rows[genre]?.items.find(
+        (m) => m.id === currentPlayback.movieId,
+      );
+      if (match) return match;
+    }
+    return null;
+  }, [currentPlayback, rows]);
 
   const loadMore = React.useCallback((genre: string, page: number) => {
     if (loadingGenresRef.current.has(genre)) return;
@@ -96,6 +128,44 @@ export default function MoviesList({ onSelectMovie }: MoviesListProps) {
     GENRES.forEach((genre) => loadMore(genre, 1));
   }, [loadMore]);
 
+  React.useEffect(() => {
+    let ignore = false;
+    async function loadRecommendations() {
+      try {
+        setRecommendationsLoading(true);
+        const data = await fetchUserRecommendations(userId);
+        if (!ignore) {
+          setRecommendations(data);
+        }
+      } catch (err) {
+        if (!ignore) {
+          console.warn("Failed to load recommendations", err);
+        }
+      } finally {
+        if (!ignore) {
+          setRecommendationsLoading(false);
+        }
+      }
+    }
+    loadRecommendations();
+    return () => {
+      ignore = true;
+    };
+  }, [userId]);
+
+  // Fallback "For You" list if backend returns empty or cold start
+  const forYouMovies = React.useMemo(() => {
+    if (recommendations.length > 0) return recommendations;
+    // Curate top items from popular genres (Sci-Fi, Drama, Action)
+    const fallback: MovieCatalogItem[] = [];
+    for (const g of ["Sci-Fi", "Drama", "Action"]) {
+      if (rows[g]?.items) {
+        fallback.push(...rows[g].items.slice(0, 4));
+      }
+    }
+    return fallback;
+  }, [recommendations, rows]);
+
   const term = search.trim().toLowerCase();
   const visibleGenres = GENRES.map((genre) => {
     const row = rows[genre];
@@ -109,14 +179,47 @@ export default function MoviesList({ onSelectMovie }: MoviesListProps) {
     return { genre, row, items };
   }).filter(({ items, row }) => items.length > 0 || row.loading);
 
+  const formatTime = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = Math.floor(seconds % 60);
+    return `${mins}:${secs < 10 ? "0" : ""}${secs}`;
+  };
+
   const handleSelect = (movie: MovieCatalogItem) => {
+    initialSeekDoneRef.current = false;
     setSelectedId(movie.id);
     setSelectedMovie(movie);
     onSelectMovie?.(movie);
   };
 
+  const handleVideoLoadedMetadata = () => {
+    if (!videoRef.current || !selectedMovie || initialSeekDoneRef.current)
+      return;
+    if (
+      currentPlayback &&
+      currentPlayback.movieId === selectedMovie.id &&
+      currentPlayback.lastPositionSeconds > 0
+    ) {
+      videoRef.current.currentTime = currentPlayback.lastPositionSeconds;
+    }
+    initialSeekDoneRef.current = true;
+  };
+
+  const handleTimeUpdate = () => {
+    if (!videoRef.current || !selectedMovie) return;
+    updatePlayback(selectedMovie.id, videoRef.current.currentTime);
+  };
+
+  const handleVideoPause = () => {
+    if (!videoRef.current || !selectedMovie) return;
+    updatePlayback(selectedMovie.id, videoRef.current.currentTime);
+  };
+
   return (
-    <Box className="MoviesList" sx={{ px: { xs: 2, md: 4 }, py: 3 }}>
+    <Box
+      className="MoviesList"
+      sx={{ width: "100%", px: { xs: 2, md: 4 }, py: 3 }}
+    >
       <Box
         sx={{
           display: "flex",
@@ -135,6 +238,148 @@ export default function MoviesList({ onSelectMovie }: MoviesListProps) {
           onChange={(e) => setSearch(e.target.value)}
         />
       </Box>
+
+      {/* Continue Watching State Card */}
+      {!term && currentPlayback && (
+        <Box sx={{ mb: 4 }}>
+          <Typography
+            variant="h6"
+            sx={{
+              mb: 1.5,
+              fontWeight: 600,
+              display: "flex",
+              alignItems: "center",
+              gap: 1,
+            }}
+          >
+            <AccessTimeIcon color="primary" fontSize="small" /> Continue
+            Watching
+          </Typography>
+          <Card
+            variant="outlined"
+            sx={{
+              display: "flex",
+              flexDirection: { xs: "column", sm: "row" },
+              alignItems: "center",
+              justifyContent: "space-between",
+              p: 2,
+              gap: 2,
+              backgroundColor: "rgba(18, 18, 18, 0.75)",
+              backdropFilter: "blur(6px)",
+              borderColor: "rgba(255, 255, 255, 0.12)",
+            }}
+          >
+            <Box
+              sx={{
+                display: "flex",
+                alignItems: "center",
+                gap: 2,
+                width: "100%",
+              }}
+            >
+              <Box sx={{ flexGrow: 1 }}>
+                <Box
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 1,
+                    mb: 0.5,
+                  }}
+                >
+                  <Typography
+                    variant="subtitle1"
+                    sx={{ fontWeight: 600, color: "#fff" }}
+                  >
+                    {continueWatchingMovie?.title ?? "Recently Watched Title"}
+                  </Typography>
+                  {continueWatchingMovie && (
+                    <Chip
+                      size="small"
+                      label={continueWatchingMovie.genre}
+                      sx={{ height: 20, fontSize: "0.75rem" }}
+                    />
+                  )}
+                </Box>
+                <Typography
+                  variant="body2"
+                  sx={{ color: "text.secondary", mb: 1 }}
+                >
+                  Paused at {formatTime(currentPlayback.lastPositionSeconds)}
+                  {continueWatchingMovie?.durationMinutes
+                    ? ` of ${continueWatchingMovie.durationMinutes} mins`
+                    : ""}
+                </Typography>
+                <LinearProgress
+                  variant="determinate"
+                  value={
+                    continueWatchingMovie?.durationMinutes
+                      ? Math.min(
+                          100,
+                          (currentPlayback.lastPositionSeconds /
+                            (continueWatchingMovie.durationMinutes * 60)) *
+                            100,
+                        )
+                      : 35
+                  }
+                  sx={{
+                    height: 6,
+                    borderRadius: 3,
+                    backgroundColor: "rgba(255, 255, 255, 0.1)",
+                    "& .MuiLinearProgress-bar": { backgroundColor: "#0078D2" },
+                  }}
+                />
+              </Box>
+            </Box>
+            <Button
+              variant="contained"
+              startIcon={<PlayArrowIcon />}
+              onClick={() => {
+                if (continueWatchingMovie) {
+                  handleSelect(continueWatchingMovie);
+                } else if (currentPlayback.movieId) {
+                  // Fallback stub if movie metadata not yet in memory
+                  handleSelect({
+                    id: currentPlayback.movieId,
+                    title: "Resume Movie",
+                    genre: "Action",
+                    durationMinutes: 120,
+                    releaseDate: "2024-01-01",
+                    videoUrl: "/video/sample-video.mov",
+                    posterUrl: "",
+                    description: "Resuming your saved inflight session.",
+                    tags: [],
+                    recommendations: [],
+                    _ts: 0,
+                  });
+                }
+              }}
+              sx={{
+                flexShrink: 0,
+                backgroundColor: "#0078D2",
+                "&:hover": { backgroundColor: "#005ea6" },
+                minWidth: 140,
+              }}
+            >
+              Resume
+            </Button>
+          </Card>
+        </Box>
+      )}
+
+      {/* For You Recommendation Row */}
+      {!term && forYouMovies.length > 0 && (
+        <Box sx={{ mb: 2 }}>
+          <MovieGenreRow
+            genre="⭐ For You"
+            movies={forYouMovies}
+            hasMore={false}
+            loading={recommendationsLoading && forYouMovies.length === 0}
+            selectedId={selectedId}
+            onSelectMovie={handleSelect}
+            onLoadMore={() => {}}
+          />
+        </Box>
+      )}
 
       {visibleGenres.length === 0 && (
         <Typography sx={{ color: "text.secondary" }}>
@@ -188,15 +433,77 @@ export default function MoviesList({ onSelectMovie }: MoviesListProps) {
         </DialogTitle>
         <DialogContent sx={{ p: { xs: 1, sm: 2 } }}>
           {selectedMovie && (
-            <Box
-              component="video"
-              key={selectedMovie.id}
-              src="/video/sample-video.mov"
-              controls
-              autoPlay
-              playsInline
-              sx={{ display: "block", width: "100%", maxHeight: "70vh" }}
-            />
+            <Box>
+              <Box
+                component="video"
+                ref={videoRef}
+                key={selectedMovie.id}
+                src="/video/sample-video.mov"
+                controls
+                autoPlay
+                playsInline
+                onLoadedMetadata={handleVideoLoadedMetadata}
+                onTimeUpdate={handleTimeUpdate}
+                onPause={handleVideoPause}
+                sx={{ display: "block", width: "100%", maxHeight: "55vh" }}
+              />
+
+              <Box sx={{ mt: 2, px: 1 }}>
+                <Typography
+                  variant="body2"
+                  sx={{ color: "text.secondary", mb: 2 }}
+                >
+                  {selectedMovie.description}
+                </Typography>
+
+                {/* More Like This Carousel / Recommendations */}
+                <Typography
+                  variant="subtitle2"
+                  sx={{ fontWeight: 600, mb: 1, color: "#fff" }}
+                >
+                  More Like This
+                </Typography>
+                <Box
+                  sx={{ display: "flex", gap: 1.5, overflowX: "auto", pb: 1 }}
+                >
+                  {rows[selectedMovie.genre]?.items
+                    .filter((m) => m.id !== selectedMovie.id)
+                    .slice(0, 6)
+                    .map((rec) => (
+                      <Box
+                        key={rec.id}
+                        onClick={() => handleSelect(rec)}
+                        sx={{
+                          flex: "0 0 110px",
+                          cursor: "pointer",
+                          transition: "transform 0.2s",
+                          "&:hover": { transform: "scale(1.05)" },
+                        }}
+                      >
+                        <Box
+                          component="img"
+                          src={rec.posterUrl}
+                          alt={rec.title}
+                          sx={{
+                            width: "100%",
+                            height: 150,
+                            objectFit: "cover",
+                            borderRadius: 1,
+                            backgroundColor: "#222",
+                          }}
+                        />
+                        <Typography
+                          variant="caption"
+                          noWrap
+                          sx={{ display: "block", mt: 0.5, color: "#ccc" }}
+                        >
+                          {rec.title}
+                        </Typography>
+                      </Box>
+                    ))}
+                </Box>
+              </Box>
+            </Box>
           )}
         </DialogContent>
       </Dialog>

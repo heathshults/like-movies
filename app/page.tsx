@@ -127,9 +127,8 @@ export function MobileLayout({
             items[selectedItemIndex]
               ? ({
                   "--items-imageLight": items[selectedItemIndex].imageLight,
-                "--items-imageDark": items[selectedItemIndex].imageDark,
-
-              } as unknown as React.CSSProperties)
+                  "--items-imageDark": items[selectedItemIndex].imageDark,
+                } as unknown as React.CSSProperties)
               : {}
           }
         />
@@ -151,7 +150,11 @@ export function MobileLayout({
 
 export default function Features() {
   return (
-    <Container maxWidth="lg" sx={{ p: 0, m: 0 }}>
+    <Container
+      maxWidth={false}
+      disableGutters
+      sx={{ width: "100%", p: 0, m: 0 }}
+    >
       <Grid container size={{ md: 12 }}>
         <Grid size={{ md: 12 }}>
           <MoviesList />

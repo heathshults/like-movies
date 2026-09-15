@@ -2,25 +2,35 @@ import React from "react";
 import { Box, Container } from "@mui/material";
 import Navigation from "../Navigation/Navigation";
 import { DatabaseSelectionProvider } from "../../DatabaseSelectionContext";
+import { SessionProvider } from "../../SessionContext";
 import "./Template.css";
 
 export interface TemplateProps {
   children?: React.ReactNode;
+  classes?: string;
 }
 
-export default function Template({ children }: TemplateProps) {
+const defaultClasses = "default-template";
+
+export default function Template({
+  children,
+  classes = `${defaultClasses}`,
+}: TemplateProps) {
   return (
     <DatabaseSelectionProvider>
-      <Container
-        maxWidth={false}
-        disableGutters
-        sx={{ p: 0, m: 0, width: "100%" }}
-      >
-        <Box sx={{ width: "100%" }}>
-          <Navigation />
-        </Box>
-        {children}
-      </Container>
+      <SessionProvider>
+        <Container
+          maxWidth={false}
+          disableGutters
+          sx={{ p: 0, m: 0, width: "100%", minHeight: "100vh" }}
+          className={classes}
+        >
+          <Box sx={{ width: "100%" }}>
+            <Navigation />
+          </Box>
+          <main style={{ width: "100%" }}>{children}</main>
+        </Container>
+      </SessionProvider>
     </DatabaseSelectionProvider>
   );
 }

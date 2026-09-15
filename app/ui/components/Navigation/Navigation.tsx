@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element */
 "use client";
 import * as React from "react";
 import { styled, alpha } from "@mui/material/styles";
@@ -17,13 +18,19 @@ import AccountCircle from "@mui/icons-material/AccountCircle";
 import MailIcon from "@mui/icons-material/Mail";
 import NotificationsIcon from "@mui/icons-material/Notifications";
 import MoreIcon from "@mui/icons-material/MoreVert";
+import WifiIcon from "@mui/icons-material/Wifi";
+import WifiOffIcon from "@mui/icons-material/WifiOff";
+import Chip from "@mui/material/Chip";
+import Tooltip from "@mui/material/Tooltip";
 import Link from "next/link";
 import { useDatabaseSelection } from "../../DatabaseSelectionContext";
+import { useSession } from "../../SessionContext";
+import "./Navigation.css";
 
 const pages = [
   { name: "Home", path: "/" },
   { name: "Movies", path: "/movies" },
-  { name: "DangGum", path: "../../DangGum/DangGum" },
+  { name: "Admin", path: "/admin" },
 ];
 
 const Search = styled("div")(({ theme }) => ({
@@ -68,12 +75,23 @@ const StyledInputBase = styled(InputBase)(({ theme }) => ({
 
 export default function Navigation() {
   const { dataStore, setDataStore } = useDatabaseSelection();
+  const { session, updateWifi } = useSession();
   const [anchorEl, setAnchorEl] = React.useState<null | HTMLElement>(null);
   const [mobileMoreAnchorEl, setMobileMoreAnchorEl] =
     React.useState<null | HTMLElement>(null);
 
   const isMenuOpen = Boolean(anchorEl);
   const isMobileMenuOpen = Boolean(mobileMoreAnchorEl);
+
+  const toggleWifiStatus = () => {
+    const nextStatus =
+      session?.wifiStatus === "authenticated"
+        ? "throttled"
+        : session?.wifiStatus === "throttled"
+          ? "unauthenticated"
+          : "authenticated";
+    updateWifi(nextStatus);
+  };
 
   const handleProfileMenuOpen = (event: React.MouseEvent<HTMLElement>) => {
     setAnchorEl(event.currentTarget);
@@ -234,27 +252,114 @@ export default function Navigation() {
               variant={dataStore === "mongo" ? "contained" : "text"}
               onClick={() => setDataStore("mongo")}
               sx={{
-                backgroundColor: dataStore === "mongo" ? "#555" : "transparent",
-                "&:hover": { backgroundColor: "#666" },
+                marginRight: "8px",
+                textAlign: "center",
+                display: "inline-block",
+                backgroundColor:
+                  dataStore === "mongo" ? "#091d39" : "transparent",
+                "&:hover": { backgroundColor: "#1c4b8d" },
               }}
             >
-              Use MongoType
+              <img
+                src="/img/mongo.png"
+                width="18"
+                height="32"
+                style={{
+                  height: "auto",
+                  maxHeight: "32px",
+                  display: "inline-block",
+                }}
+                alt="MongoDB Logo"
+              />
+              <div>MongoDB</div>
             </Button>
             <Button
               color="inherit"
               variant={dataStore === "cosmos" ? "contained" : "text"}
               onClick={() => setDataStore("cosmos")}
               sx={{
+                marginRight: "8px",
+                display: "inline-block",
+                textAlign: "center",
                 backgroundColor:
-                  dataStore === "cosmos" ? "#555" : "transparent",
-                "&:hover": { backgroundColor: "#666" },
+                  dataStore === "cosmos" ? "#091d39" : "transparent",
+                "&:hover": { backgroundColor: "#1c4b8d" },
               }}
             >
-              Use Cosmos type
+              <img
+                src="/img/cosmos.png"
+                width="32"
+                height="32"
+                style={{
+                  height: "auto",
+                  maxHeight: "32px",
+                  display: "inline-block",
+                }}
+                alt="Cosmos DB Logo"
+              />
+              <div>CosmosDB</div>
             </Button>
           </Box>
 
           <Box sx={{ flexGrow: 1 }} />
+
+          {/* Inflight Session & Wi-Fi State Badge */}
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mr: 2 }}>
+            <Tooltip
+              title={`Click to toggle Wi-Fi State (Current: ${session?.wifiStatus ?? "offline"})`}
+            >
+              <Chip
+                icon={
+                  session?.wifiStatus === "authenticated" ? (
+                    <WifiIcon
+                      fontSize="small"
+                      sx={{ color: "#4caf50 !important" }}
+                    />
+                  ) : (
+                    <WifiOffIcon
+                      fontSize="small"
+                      sx={{ color: "#f44336 !important" }}
+                    />
+                  )
+                }
+                label={
+                  session
+                    ? `Wi-Fi: ${session.wifiStatus.toUpperCase()}`
+                    : "Connecting..."
+                }
+                onClick={toggleWifiStatus}
+                size="small"
+                variant="outlined"
+                sx={{
+                  color: "#fff",
+                  borderColor:
+                    session?.wifiStatus === "authenticated"
+                      ? "#4caf50"
+                      : session?.wifiStatus === "throttled"
+                        ? "#ff9800"
+                        : "#f44336",
+                  cursor: "pointer",
+                  "&:hover": { backgroundColor: "rgba(255,255,255,0.08)" },
+                }}
+              />
+            </Tooltip>
+            {session?.allocatedTimeSeconds && (
+              <Typography
+                variant="caption"
+                sx={{
+                  display: { xs: "none", sm: "block" },
+                  color: "text.secondary",
+                  backgroundColor: "rgba(255,255,255,0.05)",
+                  px: 1,
+                  py: 0.5,
+                  borderRadius: 1,
+                }}
+              >
+                TTL: {Math.floor(session.allocatedTimeSeconds / 60)}m left
+              </Typography>
+            )}
+          </Box>
+
           <Box sx={{ display: { xs: "none", md: "flex" } }}>
             <IconButton
               size="large"

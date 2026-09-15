@@ -87,9 +87,35 @@ export async function updatePlaybackTimestamp(
   if (context.store === "mongo") {
     await getMongoCollection<UserSessionItem>(context).updateOne(
       { id: userId, deploymentId },
-      { $set: { currentPlayback } },
+      {
+        $set: { currentPlayback },
+        $setOnInsert: {
+          id: userId,
+          deploymentId,
+          macAddress: "AA:BB:CC:DD:EE:FF",
+          wifiStatus: "authenticated",
+          dataUsedBytes: 0,
+          allocatedTimeSeconds: 7200,
+          ttl: 7200,
+        },
+      },
+      { upsert: true },
     );
   } else {
+    const existing = await getSession(userId, deploymentId, context);
+    if (!existing) {
+      await getCosmosContainer(context).items.create({
+        id: userId,
+        deploymentId,
+        macAddress: "AA:BB:CC:DD:EE:FF",
+        wifiStatus: "authenticated",
+        dataUsedBytes: 0,
+        allocatedTimeSeconds: 7200,
+        currentPlayback,
+        ttl: 7200,
+      });
+      return getSession(userId, deploymentId, context);
+    }
     const operations: PatchOperation[] = [
       { op: "set", path: "/currentPlayback", value: currentPlayback },
     ];
@@ -260,9 +286,33 @@ export async function updateWifiStatus(
   if (context.store === "mongo") {
     await getMongoCollection<UserSessionItem>(context).updateOne(
       { id: userId, deploymentId },
-      { $set: { wifiStatus } },
+      {
+        $set: { wifiStatus },
+        $setOnInsert: {
+          id: userId,
+          deploymentId,
+          macAddress: "AA:BB:CC:DD:EE:FF",
+          dataUsedBytes: 0,
+          allocatedTimeSeconds: 7200,
+          ttl: 7200,
+        },
+      },
+      { upsert: true },
     );
   } else {
+    const existing = await getSession(userId, deploymentId, context);
+    if (!existing) {
+      await getCosmosContainer(context).items.create({
+        id: userId,
+        deploymentId,
+        macAddress: "AA:BB:CC:DD:EE:FF",
+        wifiStatus,
+        dataUsedBytes: 0,
+        allocatedTimeSeconds: 7200,
+        ttl: 7200,
+      });
+      return getSession(userId, deploymentId, context);
+    }
     await getCosmosContainer(context)
       .item(userId, deploymentId)
       .patch({

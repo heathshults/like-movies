@@ -1,5 +1,5 @@
 .MoviesList {
-  /* Removed background gradient for the card - now inline */
+  width: 100%;
 }
 
 .MoviesList .MoviesList-row,
@@ -8,7 +8,7 @@
   scroll-behavior: smooth;
   scroll-padding-inline: 8px;
   scroll-snap-type: x proximity;
-  scrollbar-color: #333 #111;
+  scrollbar-color: #ffffff2e #ffffff08;
   touch-action: pan-x;
   -webkit-overflow-scrolling: touch;
   padding: 1rem;
@@ -23,7 +23,7 @@
 }
 
 .MoviesList-row::-webkit-scrollbar-thumb {
-  background: #333;
+  background: #ffffff0b;
   border-radius: 4px;
 }
 

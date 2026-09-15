@@ -1,16 +1,23 @@
 import { createReadStream, existsSync } from "node:fs";
+import { CosmosClient } from "@azure/cosmos";
 import { Collection, MongoClient } from "mongodb";
 import { parse } from "csv-parse";
 import type {
   MovieCatalogItem,
   UserProfile,
+  UserSessionItem,
   WifiAccessPointProfile,
 } from "./api/data/schema";
 import { GENRES } from "./config/genres";
 
 const CONNECTION_STRING =
-  process.env.MONGO_CONNECTION_STRING?.trim() || undefined;
+  process.env.MONGO_CONNECTION_STRING?.trim() || "mongodb://127.0.0.1:27017";
 const DATABASE_ID = process.env.MONGO_DATABASE ?? "EntertainmentSystemDB";
+const COSMOS_CONNECTION_STRING =
+  process.env.COSMOS_CONNECTION_STRING?.trim() || undefined;
+const COSMOS_DATABASE_ID =
+  process.env.COSMOS_DATABASE ?? "EntertainmentSystemDB";
+const SESSION_TTL_SECONDS = 7_200;
 const MOVIE_COUNT = process.env.MOVIE_COUNT
   ? Number(process.env.MOVIE_COUNT)
   : undefined;
@@ -168,6 +175,30 @@ function parseMovieRow(
   const releaseDate = readFirst(normalizedRow, ["release_date", "releasedate"]);
   if (!id || !title || !posterPath || !releaseDate) return undefined;
 
+  // Filter out adult/explicit ratings and content for inflight demo safety
+  const certification = readFirst(normalizedRow, [
+    "certification_us",
+    "certification",
+    "rating",
+  ])
+    ?.toUpperCase()
+    .trim();
+  if (
+    certification === "NC-17" ||
+    certification === "X" ||
+    certification === "XXX" ||
+    certification === "ADULT"
+  ) {
+    return undefined;
+  }
+
+  const keywords = readFirst(normalizedRow, ["keywords", "tags"]) || "";
+  const EXPLICIT_REGEX =
+    /\b(porn|porno|pornography|erotic|erotica|xxx|softcore|hardcore|hentai|orgasm|unsimulated sex|sexual intercourse|nude scenes|swapping|fetish|explicit sex|group sex)\b/i;
+  if (EXPLICIT_REGEX.test(title) || EXPLICIT_REGEX.test(keywords)) {
+    return undefined;
+  }
+
   const popularity = Number(readFirst(normalizedRow, ["popularity"])) || 0;
   const runtime =
     Number(
@@ -310,6 +341,23 @@ const SAMPLE_USERS: UserProfile[] = [
   },
 ];
 
+const SAMPLE_USER_SESSIONS: UserSessionItem[] = [
+  {
+    id: "user_001",
+    deploymentId: "fleet_bus_8821",
+    macAddress: "AA:BB:CC:DD:EE:01",
+    wifiStatus: "authenticated",
+    dataUsedBytes: 524288000,
+    allocatedTimeSeconds: 7200,
+    currentPlayback: {
+      movieId: "movie_11",
+      lastPositionSeconds: 1420,
+      updatedAt: new Date().toISOString(),
+    },
+    ttl: 7200,
+  },
+];
+
 // Runs upserts in fixed-size batches to avoid overwhelming the emulator with 1000 concurrent requests.
 async function upsertInBatches<T extends object>(
   items: T[],
@@ -362,14 +410,17 @@ async function seedAllMoviesFromCsv(
     if (batch.length === 0) return;
     const currentBatch = batch;
     batch = [];
-    await upsertInBatches(currentBatch, (movie) =>
-      collection.replaceOne({ id: movie.id, genre: movie.genre }, movie, {
+    const ops = currentBatch.map((movie) => ({
+      replaceOne: {
+        filter: { id: movie.id, genre: movie.genre },
+        replacement: movie,
         upsert: true,
-      }),
-    );
+      },
+    }));
+    await collection.bulkWrite(ops, { ordered: false });
     seededCount += currentBatch.length;
-    if (seededCount % 10_000 === 0) {
-      console.log(`   🔹 Seeded ${seededCount} movies...`);
+    if (seededCount % 50_000 === 0 || seededCount === currentBatch.length) {
+      console.log(`   🔹 Seeded ${seededCount.toLocaleString()} movies...`);
     }
   };
 
@@ -382,14 +433,14 @@ async function seedAllMoviesFromCsv(
 
     parsedCount += 1;
     batch.push(buildMovie(parsedCount, sourceMovie));
-    if (batch.length >= SEED_CONCURRENCY) {
+    if (batch.length >= 2500) {
       await flushBatch();
     }
   }
 
   await flushBatch();
   console.log(
-    `   🔹 Parsed ${parsedCount} movie rows (${skippedCount} skipped without id/title/poster/releaseDate)`,
+    `   🔹 Parsed ${parsedCount.toLocaleString()} movie rows (${skippedCount.toLocaleString()} skipped/filtered)`,
   );
   return seededCount;
 }
@@ -404,10 +455,37 @@ async function ensureCollection(name: string, shardKey: string) {
   console.log(`📦 Collection created: "${name}" (key field: ${shardKey})`);
 }
 
+async function configureCosmosSessionTtl() {
+  if (!COSMOS_CONNECTION_STRING) return;
+
+  const client = new CosmosClient(COSMOS_CONNECTION_STRING);
+  const { database } = await client.databases.createIfNotExists({
+    id: COSMOS_DATABASE_ID,
+  });
+  const { container } = await database.containers.createIfNotExists({
+    id: "userSessions",
+    partitionKey: { paths: ["/deploymentId"] },
+    defaultTtl: SESSION_TTL_SECONDS,
+  });
+  const { resource } = await container.read();
+
+  if (resource && resource.defaultTtl !== SESSION_TTL_SECONDS) {
+    await container.replace({
+      ...resource,
+      defaultTtl: SESSION_TTL_SECONDS,
+    });
+  }
+
+  console.log(
+    `⏱️ Cosmos userSessions TTL configured: ${SESSION_TTL_SECONDS} seconds`,
+  );
+}
+
 async function initializeDatabase() {
   console.log("🎬 Initializing Cosmos DB Layer...");
 
   try {
+    await configureCosmosSessionTtl();
     await ensureCollection("movieCatalog", "genre");
     await ensureCollection("userSessions", "deploymentId");
     await ensureCollection("users", "id");
@@ -451,6 +529,20 @@ async function initializeDatabase() {
       SAMPLE_USERS,
       (user) =>
         usersCollection.replaceOne({ id: user.id }, user, { upsert: true }),
+    );
+
+    // 7b. Seed User Sessions when missing or incomplete
+    await seedIfMissing(
+      "user sessions",
+      sessionCollection,
+      SAMPLE_USER_SESSIONS.length,
+      SAMPLE_USER_SESSIONS,
+      (session) =>
+        sessionCollection.replaceOne(
+          { id: session.id, deploymentId: session.deploymentId },
+          session,
+          { upsert: true },
+        ),
     );
 
     // 8. Seed Movie Catalog from the CSV export when missing/incomplete
