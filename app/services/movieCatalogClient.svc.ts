@@ -1,7 +1,7 @@
 "use server";
 import type { MovieCatalogItem } from "../api/data/schema";
-import { cacheLife, cacheTag } from "next/cache";
 import { getBaseUrl } from "../lib/getBaseUrl";
+import { getAdminSettings } from "../lib/admin-settings";
 
 const MOVIE_HEADERS = {
   "X-Data-Store": "mongo",
@@ -12,6 +12,15 @@ const MOVIE_HEADERS = {
 export interface MoviesPage {
   items: MovieCatalogItem[];
   hasMore: boolean;
+}
+
+const moviePageCache = new Map<
+  string,
+  { expiresAt: number; page: MoviesPage }
+>();
+
+export async function clearMoviePageCache() {
+  moviePageCache.clear();
 }
 
 /**
@@ -25,9 +34,11 @@ export async function fetchMoviesByGenre(
   page: number,
   pageSize = 15,
 ): Promise<MoviesPage> {
-  "use cache";
-  cacheLife("hours");
-  cacheTag("movies");
+  const { cacheTtlHours } = await getAdminSettings();
+  const cacheKey = `${genre}:${page}:${pageSize}:${cacheTtlHours}`;
+  const cached = moviePageCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.page;
+
   const res = await fetch(
     `${getBaseUrl()}/api/movies/genre/${encodeURIComponent(genre)}/page/${page}/size/${pageSize}`,
     { headers: MOVIE_HEADERS },
@@ -35,7 +46,12 @@ export async function fetchMoviesByGenre(
   if (!res.ok) {
     throw new Error(`Failed to fetch movies: ${res.status}`);
   }
-  return res.json();
+  const moviePage = (await res.json()) as MoviesPage;
+  moviePageCache.set(cacheKey, {
+    expiresAt: Date.now() + cacheTtlHours * 60 * 60 * 1000,
+    page: moviePage,
+  });
+  return moviePage;
 }
 
 /**

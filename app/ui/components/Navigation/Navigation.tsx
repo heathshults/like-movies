@@ -221,11 +221,11 @@ export default function Navigation() {
             variant="h6"
             noWrap
             component="div"
-            sx={{ display: { xs: "none", sm: "block" } }}
+            sx={{ display: { xs: "none", sm: "block", marginRight: "2rem" } }}
           >
-            MUI
+            POC
           </Typography>
-          <Search>
+          {/* <Search>
             <SearchIconWrapper>
               <SearchIcon />
             </SearchIconWrapper>
@@ -233,7 +233,7 @@ export default function Navigation() {
               placeholder="Search…"
               inputProps={{ "aria-label": "search" }}
             />
-          </Search>
+          </Search> */}
 
           {pages.map((page) => (
             <Button

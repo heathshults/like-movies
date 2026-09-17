@@ -223,13 +223,28 @@ export default function MoviesList({ onSelectMovie }: MoviesListProps) {
       <Box
         sx={{
           display: "flex",
+          position: "relative",
           alignItems: "center",
+          textAlign: "right",
+          justifyContent: "right",
+          justifySelf: "self-end",
           gap: 1,
           mb: 4,
-          maxWidth: 480,
+          width: "480px",
         }}
       >
-        <SearchIcon sx={{ color: "text.secondary" }} />
+        <SearchIcon
+          sx={{
+            position: "absolute",
+            right: 8,
+            top: "50%",
+            zIndex: 100,
+            transform: "translateY(-50%)",
+            color: "text.primary",
+            fill: "#fff",
+            opacity: 0.5,
+          }}
+        />
         <TextField
           fullWidth
           size="small"

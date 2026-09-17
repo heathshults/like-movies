@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import MuiRegistry from "./ui/MuiRegistry";
 import Template from "./ui/components/Template/Template";
 
 export const metadata: Metadata = {
@@ -11,7 +12,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className="h-full antialiased">
       <body className="min-h-full flex flex-col body-bg">
-        <Template>{children}</Template>
+        <MuiRegistry>
+          <Template>{children}</Template>
+        </MuiRegistry>
       </body>
     </html>
   );

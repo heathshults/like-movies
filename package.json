@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "node scripts/dev.mjs && pnpm run compose",
+    "dev": "pnpm run compose && node scripts/dev.mjs",
     "compose": "node scripts/compose.mjs",
     "build": "next build",
     "start": "next start",
@@ -16,6 +16,7 @@
   "dependencies": {
     "@azure/cosmos": "^4.10.0",
     "@base-ui/react": "^1.7.0",
+    "@emotion/cache": "^11.14.0",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
     "@mui/icons-material": "^9.4.0",
