@@ -10,5 +10,5 @@ RUN pnpm install --frozen-lockfile
 FROM base AS runner
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-EXPOSE 3000
-CMD ["pnpm", "dev"]
+EXPOSE 80
+CMD ["pnpm", "exec", "next", "dev", "-H", "0.0.0.0", "-p", "80"]

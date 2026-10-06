@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import MuiRegistry from "./ui/MuiRegistry";
 import Template from "./ui/components/Template/Template";
+import PerformanceData from "./components/PerformanceData/PerformanceData";
 
 export const metadata: Metadata = {
   title: "Create Next App",
@@ -14,6 +15,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col body-bg">
         <MuiRegistry>
           <Template>{children}</Template>
+          <PerformanceData />
         </MuiRegistry>
       </body>
     </html>

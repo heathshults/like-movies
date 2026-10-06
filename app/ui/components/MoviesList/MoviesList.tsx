@@ -86,6 +86,7 @@ export default function MoviesList({ onSelectMovie }: MoviesListProps) {
       ...prev,
       [genre]: { ...prev[genre], loading: true },
     }));
+    const startedAt = performance.now();
     fetchMoviesByGenre(genre, page, PAGE_SIZE)
       .then(({ items, hasMore }) => {
         setRows((prev) => {
@@ -120,6 +121,10 @@ export default function MoviesList({ onSelectMovie }: MoviesListProps) {
         }));
       })
       .finally(() => {
+        globalThis.reportPerformance(
+          "fetchMoviesByGenre",
+          performance.now() - startedAt,
+        );
         loadingGenresRef.current.delete(genre);
       });
   }, []);

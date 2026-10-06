@@ -1,9 +1,9 @@
-// Finds the first free port starting at DEV_PORT (default 9910) and runs `next dev` on it,
+// Finds the first free port starting at DEV_PORT (default 9999) and runs `next dev` on it,
 // since `next dev -p <port>` refuses to auto-retry once a port is passed explicitly.
 import { createServer } from "node:net";
 import { spawn } from "node:child_process";
 
-const BASE_PORT = Number(process.env.DEV_PORT) || 9910;
+const BASE_PORT = Number(process.env.DEV_PORT) || 9999;
 const MAX_ATTEMPTS = 20;
 
 function isPortFree(port) {

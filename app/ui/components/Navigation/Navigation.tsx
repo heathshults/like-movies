@@ -25,6 +25,7 @@ import Tooltip from "@mui/material/Tooltip";
 import Link from "next/link";
 import { useDatabaseSelection } from "../../DatabaseSelectionContext";
 import { useSession } from "../../SessionContext";
+import { DOCS } from "../../../docs/docsConfig";
 import "./Navigation.css";
 
 const pages = [
@@ -79,9 +80,21 @@ export default function Navigation() {
   const [anchorEl, setAnchorEl] = React.useState<null | HTMLElement>(null);
   const [mobileMoreAnchorEl, setMobileMoreAnchorEl] =
     React.useState<null | HTMLElement>(null);
+  const [docsAnchorEl, setDocsAnchorEl] = React.useState<null | HTMLElement>(
+    null,
+  );
 
   const isMenuOpen = Boolean(anchorEl);
   const isMobileMenuOpen = Boolean(mobileMoreAnchorEl);
+  const isDocsMenuOpen = Boolean(docsAnchorEl);
+
+  const handleDocsMenuOpen = (event: React.MouseEvent<HTMLElement>) => {
+    setDocsAnchorEl(event.currentTarget);
+  };
+
+  const handleDocsMenuClose = () => {
+    setDocsAnchorEl(null);
+  };
 
   const toggleWifiStatus = () => {
     const nextStatus =
@@ -245,6 +258,34 @@ export default function Navigation() {
               {page.name}
             </Button>
           ))}
+
+          <Button
+            id="docs-button"
+            aria-controls={isDocsMenuOpen ? "docs-menu" : undefined}
+            aria-haspopup="true"
+            aria-expanded={isDocsMenuOpen ? "true" : undefined}
+            onClick={handleDocsMenuOpen}
+          >
+            Docs
+          </Button>
+          <Menu
+            id="docs-menu"
+            anchorEl={docsAnchorEl}
+            open={isDocsMenuOpen}
+            onClose={handleDocsMenuClose}
+            slotProps={{ list: { "aria-labelledby": "docs-button" } }}
+          >
+            {DOCS.map((doc) => (
+              <MenuItem
+                key={doc.slug}
+                component={Link}
+                href={`/docs/${doc.slug}`}
+                onClick={handleDocsMenuClose}
+              >
+                {doc.title}
+              </MenuItem>
+            ))}
+          </Menu>
 
           <Box sx={{ display: "flex", gap: 1, ml: 2, flexWrap: "wrap" }}>
             <Button

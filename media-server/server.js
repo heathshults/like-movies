@@ -2,7 +2,7 @@ const express = require("express");
 const path = require("path");
 
 const app = express();
-const PORT = process.env.PORT || 8082;
+const PORT = process.env.PORT || 8092;
 
 // express.static natively handles Range/Accept-Ranges headers, which video seeking requires.
 app.use(express.static(path.join(__dirname, "videos")));

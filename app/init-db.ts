@@ -17,6 +17,7 @@ const COSMOS_CONNECTION_STRING =
   process.env.COSMOS_CONNECTION_STRING?.trim() || undefined;
 const COSMOS_DATABASE_ID =
   process.env.COSMOS_DATABASE ?? "EntertainmentSystemDB";
+const DATA_STORE = process.env.DATA_STORE ?? "mongo";
 const SESSION_TTL_SECONDS = 7_200;
 const MOVIE_COUNT = process.env.MOVIE_COUNT
   ? Number(process.env.MOVIE_COUNT)
@@ -35,8 +36,10 @@ const FORCE_RESEED = process.env.FORCE_RESEED === "true";
 const SEED_CONCURRENCY = 200;
 // Placeholder shared video streamed by the simulated media server (docker-compose service "media-server").
 // Swap for a real hosted video URL when available; all seeded movies point at the same file for this POC.
+const MEDIA_SERVER_URL =
+  process.env.MEDIA_SERVER_URL || "https://localhost:8092";
 const PLACEHOLDER_VIDEO_URL =
-  process.env.PLACEHOLDER_VIDEO_URL || "http://localhost:8082/sample.mp4";
+  process.env.PLACEHOLDER_VIDEO_URL || `${MEDIA_SERVER_URL}/sample-video.mov`;
 
 if (!CONNECTION_STRING) {
   throw new Error(
@@ -293,13 +296,13 @@ const SAMPLE_WIFI_ACCESS_POINTS: WifiAccessPointProfile[] = [
     id: "ap_001",
     deploymentId: "fleet_bus_8821",
     apId: "ap_001",
-    nearestMediaServerUrl: "http://localhost:8082",
+    nearestMediaServerUrl: MEDIA_SERVER_URL,
   },
   {
     id: "ap_002",
     deploymentId: "fleet_bus_8821",
     apId: "ap_002",
-    nearestMediaServerUrl: "http://localhost:8082",
+    nearestMediaServerUrl: MEDIA_SERVER_URL,
   },
 ];
 
@@ -485,7 +488,9 @@ async function initializeDatabase() {
   console.log("🎬 Initializing Cosmos DB Layer...");
 
   try {
-    await configureCosmosSessionTtl();
+    if (DATA_STORE === "cosmos") {
+      await configureCosmosSessionTtl();
+    }
     await ensureCollection("movieCatalog", "genre");
     await ensureCollection("userSessions", "deploymentId");
     await ensureCollection("users", "id");
@@ -586,6 +591,25 @@ async function initializeDatabase() {
       console.log(`   🔹 movies already seeded (${existingMovieCount} found)`);
     }
 
+    // Repoint previously seeded records (e.g. old http:// URLs) at the current media server.
+    console.log(
+      `🔗 Syncing media URLs to "${MEDIA_SERVER_URL}" (video: "${PLACEHOLDER_VIDEO_URL}")...`,
+    );
+    const movieUrlResult = await catalogCollection.updateMany(
+      {
+        videoUrl:
+          /^https?:\/\/(localhost|127\.0\.0\.1|media-server):8092\/sample\.mp4$/,
+      },
+      { $set: { videoUrl: PLACEHOLDER_VIDEO_URL } },
+    );
+    const apUrlResult = await wifiAccessPointsCollection.updateMany(
+      { nearestMediaServerUrl: /^http:\/\/(localhost|127\.0\.0\.1):8092$/ },
+      { $set: { nearestMediaServerUrl: MEDIA_SERVER_URL } },
+    );
+    console.log(
+      `   🔹 Media URLs synced: ${movieUrlResult.modifiedCount} movies, ${apUrlResult.modifiedCount} wifi access points updated`,
+    );
+
     console.log(
       "\n🚀 POC Environment Ready. All systems initialized successfully.",
     );
@@ -593,6 +617,8 @@ async function initializeDatabase() {
   } catch (error: any) {
     console.error("❌ Initialization failed:", error.message);
     process.exitCode = 1;
+  } finally {
+    await client.close();
   }
 }
 

@@ -10,6 +10,6 @@ export interface WifiAccessPointProfile {
   "id": "ap_001",
   "deploymentId": "fleet_bus_8821",
   "apId": "ap_001",
-  "nearestMediaServerUrl": "http://media-server:8082"
+  "nearestMediaServerUrl": "http://media-server:8092"
 }
 */

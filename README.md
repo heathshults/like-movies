@@ -40,7 +40,7 @@ To force the seed data to be upserted again:
 FORCE_RESEED=true docker compose up -d --build cosmos-api
 ```
 
-Open [http://localhost:9910](http://localhost:9910) with your browser to see the Dockerized app.
+Open [http://localhost:9999](http://localhost:9999) with your browser to see the Dockerized app.
 
 ## Local Development
 
