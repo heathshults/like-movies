@@ -9,12 +9,22 @@
   padding: 0.75rem;
   padding-top: 0.35rem;
 
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scroll-behavior: smooth;
+  scroll-snap-type: x proximity;
+  scrollbar-color: #000 #000000bb;
+  scroll-padding-inline: pan-y;
+
   position: fixed;
   z-index: 100;
   top: 90px;
   transform: translateX(0px);
   transition: transform 0.35s ease-in-out;
-
+  &hover {
+    scrollbar-color: #000;
+    scrollbar-face-color: #000;
+  }
   &.visi {
     transform: translateX(-303px);
 

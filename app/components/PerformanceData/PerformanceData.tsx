@@ -40,12 +40,16 @@ export default function PerformanceData() {
           justifyContent: "space-between",
           display: "flex",
           alignItems: "center",
+          
         }}
       >
         <span className="title">Performance Stats</span>
         <button
           onClick={() => {
             statsBoxRef.current?.classList.toggle("visi");
+            setTimeout(() => {
+              statsBoxRef.current?.classList.toggle("visi");
+            }, 10000);
           }}
           style={{
             backgroundColor: "#00000000",

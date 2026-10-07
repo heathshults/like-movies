@@ -130,22 +130,29 @@ async function updatePlaybackTimestampImpl(
   return getSessionImpl(userId, deploymentId, context);
 }
 
+export const MAX_LIST_LIMIT = 500;
+
 async function listMoviesImpl(
   options: { genre?: string; search?: string; limit?: number },
   context: DataContext,
 ): Promise<MovieCatalogItem[]> {
   requireCollection(context, "movieCatalog");
+  // Never return an unbounded result: the catalog is >1M documents.
+  const limit = Math.min(
+    Math.max(1, Math.floor(options.limit ?? MAX_LIST_LIMIT)),
+    MAX_LIST_LIMIT,
+  );
   if (context.store === "mongo") {
     const filter: Record<string, unknown> = {};
     if (options.genre) filter.genre = options.genre;
     if (options.search) {
       filter.title = { $regex: escapeRegex(options.search), $options: "i" };
     }
-    let cursor = getMongoCollection<MovieCatalogItem>(context)
+    return getMongoCollection<MovieCatalogItem>(context)
       .find(filter)
-      .sort({ releaseDate: -1 });
-    if (options.limit) cursor = cursor.limit(options.limit);
-    return cursor.toArray();
+      .sort({ releaseDate: -1 })
+      .limit(limit)
+      .toArray();
   }
 
   const conditions: string[] = [];
@@ -158,14 +165,13 @@ async function listMoviesImpl(
     conditions.push("CONTAINS(LOWER(c.title), @search)");
     parameters.push({ name: "@search", value: options.search.toLowerCase() });
   }
-  if (options.limit) parameters.push({ name: "@limit", value: options.limit });
+  parameters.push({ name: "@limit", value: limit });
   const whereClause = conditions.length
     ? `WHERE ${conditions.join(" AND ")}`
     : "";
-  const limitClause = options.limit ? " OFFSET 0 LIMIT @limit" : "";
   const { resources } = await getCosmosContainer(context)
     .items.query<MovieCatalogItem>({
-      query: `SELECT * FROM c ${whereClause} ORDER BY c.releaseDate DESC${limitClause}`,
+      query: `SELECT * FROM c ${whereClause} ORDER BY c.releaseDate DESC OFFSET 0 LIMIT @limit`,
       parameters,
     })
     .fetchAll();

@@ -2,6 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const pingStore = vi.fn();
 vi.mock("@/app/lib/dual-db-helper", () => ({ pingStore }));
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  connection: vi.fn(async () => undefined),
+}));
 
 const { GET } = await import("../route");
 const { isStoreMarkedDown, resetStoreHealth } =

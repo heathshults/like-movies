@@ -165,7 +165,17 @@ describe("dual-db-helper (mongo)", () => {
     const noLimitCursor = cursor([]);
     mongoCollection.find.mockReturnValueOnce(noLimitCursor);
     await helper.listMovies({}, ctx("mongo", "movieCatalog"));
-    expect(noLimitCursor.limit).not.toHaveBeenCalled();
+    expect(noLimitCursor.limit).toHaveBeenCalledWith(helper.MAX_LIST_LIMIT);
+
+    const hugeLimitCursor = cursor([]);
+    mongoCollection.find.mockReturnValueOnce(hugeLimitCursor);
+    await helper.listMovies({ limit: 1e9 }, ctx("mongo", "movieCatalog"));
+    expect(hugeLimitCursor.limit).toHaveBeenCalledWith(helper.MAX_LIST_LIMIT);
+
+    const zeroLimitCursor = cursor([]);
+    mongoCollection.find.mockReturnValueOnce(zeroLimitCursor);
+    await helper.listMovies({ limit: 0 }, ctx("mongo", "movieCatalog"));
+    expect(zeroLimitCursor.limit).toHaveBeenCalledWith(1);
 
     mongoCollection.find.mockReturnValueOnce(cursor([movie, movie, movie]));
     expect(
@@ -277,8 +287,9 @@ describe("dual-db-helper (cosmos)", () => {
     });
     await helper.listMovies({}, ctx("cosmos", "movieCatalog"));
     expect(cosmosContainer.items.query).toHaveBeenLastCalledWith({
-      query: "SELECT * FROM c  ORDER BY c.releaseDate DESC",
-      parameters: [],
+      query:
+        "SELECT * FROM c  ORDER BY c.releaseDate DESC OFFSET 0 LIMIT @limit",
+      parameters: [{ name: "@limit", value: helper.MAX_LIST_LIMIT }],
     });
     expect(
       await helper.listMoviesByGenrePage(

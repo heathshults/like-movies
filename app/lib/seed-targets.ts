@@ -67,6 +67,7 @@ export async function prepareMongoTarget(
     // The id index keeps 1M+ upserts-by-id from turning into collection scans.
     await movies.createIndex({ id: 1 });
     await movies.createIndex({ genre: 1, releaseDate: -1 });
+    await movies.createIndex({ releaseDate: -1 });
     await sessions.createIndex({ id: 1, deploymentId: 1 });
 
     await Promise.all([

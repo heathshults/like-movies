@@ -16,6 +16,7 @@ export default defineConfig({
         "app/lib/db-clients.ts",
         "app/lib/dual-db-helper.ts",
         "app/api/health/data-stores/route.ts",
+        "app/ui/components/MoviesList/row-scroll.ts",
       ],
     },
   },
