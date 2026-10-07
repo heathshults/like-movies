@@ -74,8 +74,22 @@ const StyledInputBase = styled(InputBase)(({ theme }) => ({
   },
 }));
 
+export function describeServingStore(
+  servingStore: "mongo" | "cosmos" | undefined,
+  selected: "mongo" | "cosmos",
+) {
+  if (!servingStore) return { text: "No database available", color: "#f44336" };
+  const name = servingStore === "mongo" ? "MongoDB" : "CosmosDB";
+  if (servingStore !== selected) {
+    return { text: `Serving: ${name} (fallback)`, color: "#ff9800" };
+  }
+  return { text: `Serving: ${name}`, color: "#4caf50" };
+}
+
 export default function Navigation() {
-  const { dataStore, setDataStore } = useDatabaseSelection();
+  const { dataStore, setDataStore, storeHealth, servingStore } =
+    useDatabaseSelection();
+  const servingLabel = describeServingStore(servingStore, dataStore);
   const { session, updateWifi } = useSession();
   const [anchorEl, setAnchorEl] = React.useState<null | HTMLElement>(null);
   const [mobileMoreAnchorEl, setMobileMoreAnchorEl] =
@@ -340,6 +354,23 @@ export default function Navigation() {
               />
               <div>CosmosDB</div>
             </Button>
+            {storeHealth && (
+              <Tooltip
+                title={`MongoDB: ${storeHealth.mongo ? "up" : "down"} · CosmosDB: ${storeHealth.cosmos ? "up" : "down"}`}
+              >
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  data-testid="serving-store"
+                  label={servingLabel.text}
+                  sx={{
+                    alignSelf: "center",
+                    color: "#fff",
+                    borderColor: servingLabel.color,
+                  }}
+                />
+              </Tooltip>
+            )}
           </Box>
 
           <Box sx={{ flexGrow: 1 }} />

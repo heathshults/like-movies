@@ -9,6 +9,9 @@
     "start": "next start",
     "lint": "eslint",
     "seed": "tsx app/init-db.ts",
+    "seed:local": "tsx --env-file=.env app/init-db.ts",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "media:install": "npm install --prefix media-server",
     "media:dev": "npm start --prefix media-server",
     "dev:all": "concurrently -k -n api,media -c blue,green \"pnpm dev\" \"pnpm media:dev\""
@@ -36,12 +39,14 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@vitest/coverage-v8": "^5.0.3",
     "concurrently": "^9.1.0",
     "eslint": "^9",
     "eslint-config-next": "16.3.3",
     "tailwindcss": "^4",
     "tsx": "^4.23.12",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.0.3"
   },
   "packageManager": "pnpm@11.23.0"
 }

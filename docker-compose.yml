@@ -17,13 +17,14 @@ services:
 
   cosmos-api:
     build: .
-    command: ["sh", "-c", "pnpm seed && pnpm exec next dev -H 0.0.0.0 -p 80"]
+    command:
+      ["sh", "-c", "pnpm seed & exec pnpm exec next dev -H 0.0.0.0 -p 80"]
     expose:
       - "80"
     environment:
       MONGO_CONNECTION_STRING: ${DOCKER_MONGO_CONNECTION_STRING:-mongodb://host.docker.internal:27017/?directConnection=true}
       MONGO_DATABASE: ${MONGO_DATABASE:-EntertainmentSystemDB}
-      COSMOS_CONNECTION_STRING: ${COSMOS_CONNECTION_STRING:-}
+      COSMOS_CONNECTION_STRING: ${DOCKER_COSMOS_CONNECTION_STRING:-}
       COSMOS_DATABASE: ${COSMOS_DATABASE:-EntertainmentSystemDB}
       DATA_STORE: ${DATA_STORE:-mongo}
       FORCE_RESEED: "${FORCE_RESEED:-false}"
@@ -35,12 +36,26 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
+  cosmos-emulator:
+    image: mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator:vnext-latest
+    ports:
+      - "9900:8081"
+      - "1234:1234"
+    environment:
+      ENABLE_TELEMETRY: "false"
+    volumes:
+      - cosmos-data:/data
+    restart: unless-stopped
+
   media-server:
     build: ./media-server
     volumes:
       - ./public/video/sample-video.mov:/app/videos/sample-video.mov:ro
     expose:
       - "8092"
+
+volumes:
+  cosmos-data:
 
 configs:
   nginx-proxy:

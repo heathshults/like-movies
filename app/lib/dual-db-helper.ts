@@ -1,5 +1,7 @@
 import { Container, CosmosClient, PatchOperation } from "@azure/cosmos";
 import { Collection, MongoClient } from "mongodb";
+import { createCosmosClient, createMongoClient } from "./db-clients";
+import { StoreNotConfiguredError, withStoreFallback } from "./store-health";
 import type {
   Recommendation,
   MovieCatalogItem,
@@ -8,12 +10,15 @@ import type {
   UserProfile,
   WifiAccessPointProfile,
 } from "../api/data/schema";
-import type { CollectionName, DataContext } from "./data-context";
+import type { CollectionName, DataContext, DataStore } from "./data-context";
 
 const cosmosConnectionString = process.env.COSMOS_CONNECTION_STRING?.trim();
 const mongoConnectionString = process.env.MONGO_CONNECTION_STRING?.trim();
-const mongoClient = mongoConnectionString
-  ? new MongoClient(mongoConnectionString)
+const mongoClient: MongoClient | undefined = mongoConnectionString
+  ? createMongoClient(mongoConnectionString)
+  : undefined;
+const cosmosClient: CosmosClient | undefined = cosmosConnectionString
+  ? createCosmosClient(cosmosConnectionString)
   : undefined;
 
 function requireCollection(
@@ -28,20 +33,19 @@ function requireCollection(
 }
 
 function getCosmosContainer(context: DataContext): Container {
-  if (!cosmosConnectionString) {
-    throw new Error(
+  if (!cosmosClient) {
+    throw new StoreNotConfiguredError(
       "COSMOS_CONNECTION_STRING must be set for the Cosmos backend.",
     );
   }
-  const client = new CosmosClient(cosmosConnectionString);
-  return client.database(context.database).container(context.collection);
+  return cosmosClient.database(context.database).container(context.collection);
 }
 
 function getMongoCollection<T extends object>(
   context: DataContext,
 ): Collection<T> {
   if (!mongoClient) {
-    throw new Error(
+    throw new StoreNotConfiguredError(
       "MONGO_CONNECTION_STRING must be set for the Mongo backend.",
     );
   }
@@ -52,7 +56,7 @@ function escapeRegex(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-export async function getMovieRecommendations(
+async function getMovieRecommendationsImpl(
   movieId: string,
   genre: string,
   context: DataContext,
@@ -71,7 +75,7 @@ export async function getMovieRecommendations(
   return movie?.recommendations ?? [];
 }
 
-export async function updatePlaybackTimestamp(
+async function updatePlaybackTimestampImpl(
   deploymentId: string,
   userId: string,
   movieId: string,
@@ -102,7 +106,7 @@ export async function updatePlaybackTimestamp(
       { upsert: true },
     );
   } else {
-    const existing = await getSession(userId, deploymentId, context);
+    const existing = await getSessionImpl(userId, deploymentId, context);
     if (!existing) {
       await getCosmosContainer(context).items.create({
         id: userId,
@@ -114,7 +118,7 @@ export async function updatePlaybackTimestamp(
         currentPlayback,
         ttl: 7200,
       });
-      return getSession(userId, deploymentId, context);
+      return getSessionImpl(userId, deploymentId, context);
     }
     const operations: PatchOperation[] = [
       { op: "set", path: "/currentPlayback", value: currentPlayback },
@@ -123,10 +127,10 @@ export async function updatePlaybackTimestamp(
       .item(userId, deploymentId)
       .patch({ operations });
   }
-  return getSession(userId, deploymentId, context);
+  return getSessionImpl(userId, deploymentId, context);
 }
 
-export async function listMovies(
+async function listMoviesImpl(
   options: { genre?: string; search?: string; limit?: number },
   context: DataContext,
 ): Promise<MovieCatalogItem[]> {
@@ -168,7 +172,7 @@ export async function listMovies(
   return resources;
 }
 
-export async function createMovie(
+async function createMovieImpl(
   movie: MovieCatalogItem,
   context: DataContext,
 ): Promise<MovieCatalogItem> {
@@ -181,7 +185,7 @@ export async function createMovie(
   return movie;
 }
 
-export async function updateMovie(
+async function updateMovieImpl(
   movie: MovieCatalogItem,
   context: DataContext,
 ): Promise<MovieCatalogItem> {
@@ -199,7 +203,7 @@ export async function updateMovie(
   return movie;
 }
 
-export async function listMoviesByGenrePage(
+async function listMoviesByGenrePageImpl(
   genre: string,
   page: number,
   pageSize: number,
@@ -236,7 +240,7 @@ export async function listMoviesByGenrePage(
   };
 }
 
-export async function getMovieById(
+async function getMovieByIdImpl(
   movieId: string,
   genre: string,
   context: DataContext,
@@ -256,7 +260,7 @@ export async function getMovieById(
   return resource;
 }
 
-export async function getSession(
+async function getSessionImpl(
   userId: string,
   deploymentId: string,
   context: DataContext,
@@ -276,7 +280,7 @@ export async function getSession(
   return resource;
 }
 
-export async function updateWifiStatus(
+async function updateWifiStatusImpl(
   deploymentId: string,
   userId: string,
   wifiStatus: UserSessionItem["wifiStatus"],
@@ -300,7 +304,7 @@ export async function updateWifiStatus(
       { upsert: true },
     );
   } else {
-    const existing = await getSession(userId, deploymentId, context);
+    const existing = await getSessionImpl(userId, deploymentId, context);
     if (!existing) {
       await getCosmosContainer(context).items.create({
         id: userId,
@@ -311,7 +315,7 @@ export async function updateWifiStatus(
         allocatedTimeSeconds: 7200,
         ttl: 7200,
       });
-      return getSession(userId, deploymentId, context);
+      return getSessionImpl(userId, deploymentId, context);
     }
     await getCosmosContainer(context)
       .item(userId, deploymentId)
@@ -319,10 +323,10 @@ export async function updateWifiStatus(
         operations: [{ op: "set", path: "/wifiStatus", value: wifiStatus }],
       });
   }
-  return getSession(userId, deploymentId, context);
+  return getSessionImpl(userId, deploymentId, context);
 }
 
-export async function getUserProfile(
+async function getUserProfileImpl(
   userId: string,
   context: DataContext,
 ): Promise<UserProfile | undefined> {
@@ -340,7 +344,7 @@ export async function getUserProfile(
   return resource;
 }
 
-export async function getWifiAccessPoint(
+async function getWifiAccessPointImpl(
   apId: string,
   deploymentId: string,
   context: DataContext,
@@ -358,4 +362,101 @@ export async function getWifiAccessPoint(
     .item(apId, deploymentId)
     .read<WifiAccessPointProfile>();
   return resource;
+}
+
+export const getMovieRecommendations = (
+  movieId: string,
+  genre: string,
+  context: DataContext,
+) =>
+  withStoreFallback(context, (ctx) =>
+    getMovieRecommendationsImpl(movieId, genre, ctx),
+  );
+
+export const updatePlaybackTimestamp = (
+  deploymentId: string,
+  userId: string,
+  movieId: string,
+  positionSeconds: number,
+  context: DataContext,
+) =>
+  withStoreFallback(context, (ctx) =>
+    updatePlaybackTimestampImpl(
+      deploymentId,
+      userId,
+      movieId,
+      positionSeconds,
+      ctx,
+    ),
+  );
+
+export const listMovies = (
+  options: { genre?: string; search?: string; limit?: number },
+  context: DataContext,
+) => withStoreFallback(context, (ctx) => listMoviesImpl(options, ctx));
+
+export const createMovie = (movie: MovieCatalogItem, context: DataContext) =>
+  withStoreFallback(context, (ctx) => createMovieImpl(movie, ctx));
+
+export const updateMovie = (movie: MovieCatalogItem, context: DataContext) =>
+  withStoreFallback(context, (ctx) => updateMovieImpl(movie, ctx));
+
+export const listMoviesByGenrePage = (
+  genre: string,
+  page: number,
+  pageSize: number,
+  context: DataContext,
+) =>
+  withStoreFallback(context, (ctx) =>
+    listMoviesByGenrePageImpl(genre, page, pageSize, ctx),
+  );
+
+export const getMovieById = (
+  movieId: string,
+  genre: string,
+  context: DataContext,
+) => withStoreFallback(context, (ctx) => getMovieByIdImpl(movieId, genre, ctx));
+
+export const getSession = (
+  userId: string,
+  deploymentId: string,
+  context: DataContext,
+) =>
+  withStoreFallback(context, (ctx) =>
+    getSessionImpl(userId, deploymentId, ctx),
+  );
+
+export const updateWifiStatus = (
+  deploymentId: string,
+  userId: string,
+  wifiStatus: UserSessionItem["wifiStatus"],
+  context: DataContext,
+) =>
+  withStoreFallback(context, (ctx) =>
+    updateWifiStatusImpl(deploymentId, userId, wifiStatus, ctx),
+  );
+
+export const getUserProfile = (userId: string, context: DataContext) =>
+  withStoreFallback(context, (ctx) => getUserProfileImpl(userId, ctx));
+
+export const getWifiAccessPoint = (
+  apId: string,
+  deploymentId: string,
+  context: DataContext,
+) =>
+  withStoreFallback(context, (ctx) =>
+    getWifiAccessPointImpl(apId, deploymentId, ctx),
+  );
+
+/** Lightweight reachability check used by the health endpoint. */
+export async function pingStore(store: DataStore, database: string) {
+  if (store === "mongo") {
+    if (!mongoClient)
+      throw new StoreNotConfiguredError("Mongo not configured.");
+    await mongoClient.db(database).command({ ping: 1 });
+    return;
+  }
+  if (!cosmosClient)
+    throw new StoreNotConfiguredError("Cosmos not configured.");
+  await cosmosClient.database(database).read();
 }
