@@ -10,11 +10,15 @@
   padding-top: 0.35rem;
 
   overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
+  scrollbar-track-color: #000000bb;
   scroll-behavior: smooth;
   scroll-snap-type: x proximity;
   scrollbar-color: #000 #000000bb;
   scroll-padding-inline: pan-y;
+  overscroll-behavior: contain;
 
   position: fixed;
   z-index: 100;

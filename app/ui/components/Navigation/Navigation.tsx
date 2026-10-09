@@ -155,6 +155,7 @@ export default function Navigation() {
       onClose={handleMenuClose}
     >
       {pages.map((page) => (
+        // <Link key={page.name} href={page.path}>
         <MenuItem
           key={page.name}
           component={Link}
@@ -163,9 +164,14 @@ export default function Navigation() {
         >
           {page.name}
         </MenuItem>
+        // </Link>
       ))}
-      <MenuItem onClick={handleMenuClose}>Profile</MenuItem>
-      <MenuItem onClick={handleMenuClose}>My account</MenuItem>
+      <Link href="/profile">
+        <MenuItem onClick={handleMenuClose}>Profile</MenuItem>
+      </Link>
+      <Link href="/account">
+        <MenuItem onClick={handleMenuClose}>My account</MenuItem>
+      </Link>
     </Menu>
   );
 

@@ -44,7 +44,8 @@ Open [http://localhost:9999](http://localhost:9999) with your browser to see the
 
 ## Local Development
 
-First, run the development server:
+First, make sure you have the required env vars set in your .env file.
+Then run the development server:
 
 ```bash
 npm run dev
@@ -61,6 +62,23 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+
+If you cannot use web fonts hosted on a different server, you can download the fonts to your web app and still use `next/font/local`
+
+## Github Actions
+
+If you use Github Actions for your build and need to access your env vars during the CI/CD process, use Gihub Secrets.
+
+1. Go to your repository on GitHub.
+2. Click Settings > Secrets and variables > Actions.
+3. Click New repository secret.
+4. Enter the Name (e.g., DATABASE_URL) and the Value, then click Add secret.
+5. Access them in your GitHub Actions .github/workflows/main.yml file using the native syntax:yaml
+
+```yaml
+env:
+  DATABASE_URL: ${{ secrets.DATABASE_URL }}
+```
 
 ## Learn More
 

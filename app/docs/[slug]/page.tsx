@@ -6,6 +6,13 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import Link from "next/link";
 import { DOCS } from "../docsConfig";
+import "../docs.css";
+import "../../assets/css/highlightjs.css";
+import HighlightCode from "./HighlightCode";
+// Superseded by HighlightCode (client-side highlighting of rendered code blocks).
+// import hljs from "highlight.js/lib/core";
+// import javascript from "highlight.js/lib/languages/javascript";
+// hljs.registerLanguage("javascript", javascript);
 
 export function generateStaticParams() {
   return DOCS.map((doc) => ({ slug: doc.slug }));
@@ -23,13 +30,39 @@ export default async function DocPage({
   const filePath = path.join(process.cwd(), "app", "docs", `${slug}.md`);
   if (!fs.existsSync(filePath)) notFound();
   const markdown = fs.readFileSync(filePath, "utf-8");
+  // hljs.highlight() returns an object, not a string, and was fed raw markdown.
+  // const markedDown = hljs.highlight(markdown, {
+  //   language: "javascript",
+  // }) as unknown as string;
 
   return (
-    <Container maxWidth="md" sx={{ py: 4 }}>
+    <Container
+      maxWidth={false}
+      sx={{
+        py: 4,
+        backgroundColor: "rgb(0, 0, 0  / 95)",
+        width: "100%",
+        marginTop: "50px",
+      }}
+    >
       <Typography variant="body2" sx={{ mb: 2 }}>
         <Link href="/docs">&larr; All docs</Link>
       </Typography>
-      <Paper sx={{ p: { xs: 2, md: 4 } }}>
+      <Paper
+        sx={{
+          p: {
+            xs: 2,
+            md: 4,
+            maxWidth: 1024,
+            margin: "0 auto",
+          },
+          backgroundColor: "rgba(0, 0, 0, 0.408)",
+          color: "#fefefe",
+          "& h1, & h2, & h3, & h4": {
+            color: "#a7bde1",
+          },
+        }}
+      >
         <Box
           sx={{
             "& h1": { fontSize: "2rem", fontWeight: 700, mt: 0 },
@@ -62,7 +95,11 @@ export default async function DocPage({
             },
           }}
         >
-          <ReactMarkdown remarkPlugins={[remarkGfm]}>{markdown}</ReactMarkdown>
+          <HighlightCode>
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>
+              {markdown}
+            </ReactMarkdown>
+          </HighlightCode>
         </Box>
       </Paper>
     </Container>

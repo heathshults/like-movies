@@ -6,7 +6,7 @@ Resolves which database backend, database name, and collection a given API reque
 
 ### `DataContext`
 
-```ts
+```javascript
 interface DataContext {
   store: "cosmos" | "mongo";
   database: string;

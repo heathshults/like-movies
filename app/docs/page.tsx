@@ -10,6 +10,7 @@ import {
 } from "@mui/material";
 import Link from "next/link";
 import { DOCS } from "./docsConfig";
+import "./docs.css";
 
 export default function DocsIndexPage() {
   return (
