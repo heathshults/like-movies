@@ -1,0 +1,70 @@
+.MoviesList {
+  width: 100%;
+}
+
+.MoviesList .MoviesList-row,
+.MoviesList-row {
+  scrollbar-width: thin;
+  scroll-behavior: smooth;
+  scroll-padding-inline: 8px;
+  scroll-snap-type: x proximity;
+  scrollbar-color: #ffffff2e #ffffff08;
+  touch-action: pan-x pan-y;
+  -webkit-overflow-scrolling: touch;
+  padding: 1rem;
+  cursor: grab;
+}
+
+.MoviesList-row:focus-visible {
+  outline: 2px solid #0078d2;
+  outline-offset: 2px;
+}
+
+/* Instant, unsnapped scrolling while the mouse drags; snapping resumes on release. */
+.MoviesList-row.is-dragging {
+  cursor: grabbing;
+  scroll-behavior: auto;
+  scroll-snap-type: none;
+  user-select: none;
+}
+
+.MoviesList-row.is-dragging > * {
+  pointer-events: none;
+}
+
+.MoviesList-arrow {
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.MoviesList-rowFrame:hover .MoviesList-arrow,
+.MoviesList-arrow:focus-visible {
+  opacity: 1;
+}
+
+/* Touch devices swipe natively; hide the arrows there. */
+@media (hover: none) {
+  .MoviesList-arrow {
+    display: none !important;
+  }
+}
+
+.MoviesList-row > * {
+  scroll-snap-align: start;
+}
+
+.MoviesList-row::-webkit-scrollbar {
+  height: 6px;
+}
+
+.MoviesList-row::-webkit-scrollbar-thumb {
+  background: #ffffff0b;
+  border-radius: 4px;
+}
+
+.MoviesList.MoviesList-card:hover {
+  transform: scale(1.04);
+  z-index: 1;
+  outline: 3px solid #e50914;
+  transition: all 0.25s ease-in-out;
+}

@@ -1,0 +1,2 @@
+mcs=mongodb://127.0.0.1:27017 md=EntertainmentSystemDB ccs=AccountEndpoint=http://127.0.0.1:9900/;AccountKey=C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==
+cd=EntertainmentSystemDB ds=mongo dccs=AccountEndpoint=http://cosmos-emulator:8081/;AccountKey=C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==

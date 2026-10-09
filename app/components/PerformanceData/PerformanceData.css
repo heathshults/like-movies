@@ -1,0 +1,61 @@
+.performance-data-container {
+  box-sizing: border-box;
+  width: min(360px, calc(100vw - 1.5rem));
+  max-height: min(45vh, 420px);
+  overflow: auto;
+  font-size: 12px;
+  color: #93c0ff;
+  background-color: #000000bb;
+  padding: 0.75rem;
+  padding-top: 0.35rem;
+
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-track-color: #000000bb;
+  scroll-behavior: smooth;
+  scroll-snap-type: x proximity;
+  scrollbar-color: #000 #000000bb;
+  scroll-padding-inline: pan-y;
+  overscroll-behavior: contain;
+
+  position: fixed;
+  z-index: 100;
+  top: 90px;
+  transform: translateX(0px);
+  transition: transform 0.35s ease-in-out;
+  &hover {
+    scrollbar-color: #000;
+    scrollbar-face-color: #000;
+  }
+  &.visi {
+    transform: translateX(-303px);
+
+    transition: transform 0.3s ease-in-out;
+  }
+  .title {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 0.5rem;
+    color: #62ffa9c4;
+  }
+
+  .gridContainer {
+    display: grid;
+    gap: 0.25rem;
+  }
+
+  .performance-row {
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.75rem;
+    border: 1px solid #606060;
+    background-color: #000000dd;
+    border-radius: 4px;
+    padding: 0.4rem 0.5rem;
+  }
+}
