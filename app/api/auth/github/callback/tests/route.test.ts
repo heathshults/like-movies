@@ -17,6 +17,8 @@ vi.mock("@/app/lib/auth/users", async (importOriginal) => ({
   findUserByEmail,
   createUser,
 }));
+const carryGuestState = vi.fn();
+vi.mock("@/app/lib/auth/guest", () => ({ carryGuestState }));
 
 const { GET } = await import("../route");
 const {
@@ -86,6 +88,7 @@ beforeEach(() => {
   findUserByGithubId.mockReset().mockResolvedValue(undefined);
   findUserByEmail.mockReset().mockResolvedValue(undefined);
   createUser.mockReset().mockResolvedValue(stored);
+  carryGuestState.mockReset();
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 afterEach(() => {
@@ -105,6 +108,7 @@ describe("GET /api/auth/github/callback", () => {
       "the-code",
     );
     expect(fetchGithubProfile).toHaveBeenCalledWith("gho_token");
+    expect(carryGuestState).toHaveBeenCalledWith(expect.anything(), "user_gh");
     expect(createUser).toHaveBeenCalledWith({
       name: "The Octocat",
       email: "octo@example.com",

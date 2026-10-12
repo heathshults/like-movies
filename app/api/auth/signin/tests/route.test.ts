@@ -8,6 +8,8 @@ vi.mock("@/app/lib/auth/users", async (importOriginal) => ({
 }));
 const verifyPasswordOrDummy = vi.fn();
 vi.mock("@/app/lib/auth/password", () => ({ verifyPasswordOrDummy }));
+const carryGuestState = vi.fn();
+vi.mock("@/app/lib/auth/guest", () => ({ carryGuestState }));
 
 const { POST } = await import("../route");
 const { SESSION_COOKIE, verifySessionToken } =
@@ -44,6 +46,7 @@ beforeEach(() => {
   vi.stubEnv("AUTH_SECRET", "k".repeat(40));
   findUserByEmail.mockReset().mockResolvedValue(record);
   verifyPasswordOrDummy.mockReset().mockResolvedValue(true);
+  carryGuestState.mockReset();
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 afterEach(() => {
@@ -81,6 +84,7 @@ describe("POST /api/auth/signin", () => {
       "right",
       "scrypt$stored",
     );
+    expect(carryGuestState).toHaveBeenCalledWith(expect.anything(), "user_1");
   });
 
   it("marks the cookie Secure behind an https proxy", async () => {
@@ -173,6 +177,7 @@ describe("POST /api/auth/signin", () => {
     );
     expect(response.status).toBe(401);
     expect(verifyPasswordOrDummy).toHaveBeenCalledWith("p", undefined);
+    expect(carryGuestState).not.toHaveBeenCalled();
   });
 
   it("does not even try an oversized password", async () => {

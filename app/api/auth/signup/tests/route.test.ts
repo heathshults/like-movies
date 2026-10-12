@@ -10,6 +10,8 @@ vi.mock("@/app/lib/auth/users", async (importOriginal) => ({
 }));
 const hashPassword = vi.fn();
 vi.mock("@/app/lib/auth/password", () => ({ hashPassword }));
+const carryGuestState = vi.fn();
+vi.mock("@/app/lib/auth/guest", () => ({ carryGuestState }));
 
 const { POST } = await import("../route");
 const { SESSION_COOKIE, verifySessionToken } =
@@ -52,6 +54,7 @@ beforeEach(() => {
   findUserByEmail.mockReset().mockResolvedValue(undefined);
   createUser.mockReset().mockResolvedValue(created);
   hashPassword.mockReset().mockResolvedValue("scrypt$hash");
+  carryGuestState.mockReset();
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 afterEach(() => {
@@ -77,6 +80,7 @@ describe("POST /api/auth/signup", () => {
       passwordHash: "scrypt$hash",
     });
     expect(hashPassword).toHaveBeenCalledWith("correct horse");
+    expect(carryGuestState).toHaveBeenCalledWith(expect.anything(), "user_new");
 
     const cookie = response.cookies.get(SESSION_COOKIE)!;
     expect(cookie.httpOnly).toBe(true);

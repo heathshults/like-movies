@@ -13,6 +13,7 @@ import { createRateLimiter } from "@/app/lib/auth/rate-limit";
 import { safeReturnTo } from "@/app/lib/auth/return-to";
 import { createSessionToken } from "@/app/lib/auth/session";
 import { createUser, findUserByEmail, toAuthUser } from "@/app/lib/auth/users";
+import { carryGuestState } from "@/app/lib/auth/guest";
 
 const perAddress = createRateLimiter({ max: 10, windowMs: 60 * 60 * 1000 });
 
@@ -56,6 +57,7 @@ export async function POST(request: NextRequest) {
       passwordHash: await hashPassword(values.password),
     });
     const user = toAuthUser(record);
+    await carryGuestState(request, user.id);
     const response = NextResponse.json(
       { user, redirectTo: safeReturnTo(text(body.returnTo)) },
       { status: 201 },
