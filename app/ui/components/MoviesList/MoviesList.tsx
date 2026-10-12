@@ -25,7 +25,9 @@ import {
 } from "../../../services/movieCatalogClient.svc";
 import type { MovieCatalogItem } from "../../../api/data/schema";
 import { GENRES } from "../../../config/genres";
+import { isPlaceholderPoster } from "../../../lib/poster";
 import { useSession } from "../../SessionContext";
+import { useDatabaseSelection } from "../../DatabaseSelectionContext";
 
 const PAGE_SIZE = 15;
 
@@ -36,21 +38,26 @@ interface GenreRowState {
   loading: boolean;
 }
 
+const createInitialRows = (): Record<string, GenreRowState> =>
+  Object.fromEntries(
+    GENRES.map((genre) => [
+      genre,
+      { items: [], page: 0, hasMore: true, loading: true },
+    ]),
+  );
+
 export interface MoviesListProps {
   onSelectMovie?: (movie: MovieCatalogItem) => void;
 }
 
 export default function MoviesList({ onSelectMovie }: MoviesListProps) {
   // One paginated row per genre — the catalog holds 250k+ movies, so we never load it all at once.
-  const [rows, setRows] = React.useState<Record<string, GenreRowState>>(() =>
-    Object.fromEntries(
-      GENRES.map((genre) => [
-        genre,
-        { items: [], page: 0, hasMore: true, loading: true },
-      ]),
-    ),
-  );
+  const [rows, setRows] = React.useState(createInitialRows);
   const { session, updatePlayback, userId } = useSession();
+  const { dataStore, servingStore } = useDatabaseSelection();
+  const storeRef = React.useRef(dataStore);
+  const servingStoreRef = React.useRef(servingStore);
+  servingStoreRef.current = servingStore;
   const [search, setSearch] = React.useState("");
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [selectedMovie, setSelectedMovie] =
@@ -78,67 +85,84 @@ export default function MoviesList({ onSelectMovie }: MoviesListProps) {
     return null;
   }, [currentPlayback, rows]);
 
-  const loadMore = React.useCallback((genre: string, page: number) => {
-    if (loadingGenresRef.current.has(genre)) return;
+  const loadMore = React.useCallback(
+    (genre: string, page: number) => {
+      const loadKey = `${dataStore}:${genre}`;
+      if (loadingGenresRef.current.has(loadKey)) return;
 
-    loadingGenresRef.current.add(genre);
-    setRows((prev) => ({
-      ...prev,
-      [genre]: { ...prev[genre], loading: true },
-    }));
-    const startedAt = performance.now();
-    fetchMoviesByGenre(genre, page, PAGE_SIZE)
-      .then(({ items, hasMore }) => {
-        setRows((prev) => {
-          const existingIds = new Set(
-            page === 1 ? [] : prev[genre].items.map((movie) => movie.id),
-          );
-          const uniqueItems = items.filter((movie) => {
-            if (existingIds.has(movie.id)) return false;
-            existingIds.add(movie.id);
-            return true;
+      loadingGenresRef.current.add(loadKey);
+      setRows((prev) => ({
+        ...prev,
+        [genre]: { ...prev[genre], loading: true },
+      }));
+      const startedAt = performance.now();
+      // Responses from a store that is no longer selected must not touch the rows.
+      const isCurrent = () => storeRef.current === dataStore;
+      fetchMoviesByGenre(dataStore, genre, page, PAGE_SIZE)
+        .then(({ items, hasMore }) => {
+          if (!isCurrent()) return;
+          setRows((prev) => {
+            const existingIds = new Set(
+              page === 1 ? [] : prev[genre].items.map((movie) => movie.id),
+            );
+            const uniqueItems = items.filter((movie) => {
+              if (existingIds.has(movie.id)) return false;
+              existingIds.add(movie.id);
+              return true;
+            });
+
+            return {
+              ...prev,
+              [genre]: {
+                items:
+                  page === 1
+                    ? uniqueItems
+                    : [...prev[genre].items, ...uniqueItems],
+                page,
+                hasMore,
+                loading: false,
+              },
+            };
           });
-
-          return {
+        })
+        .catch((error: unknown) => {
+          console.error(`Failed to load ${genre} movies`, error);
+          if (!isCurrent()) return;
+          setRows((prev) => ({
             ...prev,
-            [genre]: {
-              items:
-                page === 1
-                  ? uniqueItems
-                  : [...prev[genre].items, ...uniqueItems],
+            [genre]: { ...prev[genre], loading: false },
+          }));
+        })
+        .finally(() => {
+          globalThis.reportPerformance(
+            "fetchMoviesByGenre",
+            performance.now() - startedAt,
+            {
+              genre,
               page,
-              hasMore,
-              loading: false,
+              store: servingStoreRef.current ?? dataStore,
             },
-          };
+          );
+          loadingGenresRef.current.delete(loadKey);
         });
-      })
-      .catch((error: unknown) => {
-        console.error(`Failed to load ${genre} movies`, error);
-        setRows((prev) => ({
-          ...prev,
-          [genre]: { ...prev[genre], loading: false },
-        }));
-      })
-      .finally(() => {
-        globalThis.reportPerformance(
-          "fetchMoviesByGenre",
-          performance.now() - startedAt,
-        );
-        loadingGenresRef.current.delete(genre);
-      });
-  }, []);
+    },
+    [dataStore],
+  );
 
+  // Runs on mount and whenever the selected store changes (loadMore is keyed on it).
   React.useEffect(() => {
+    storeRef.current = dataStore;
+    setRows(createInitialRows());
+    setRecommendations([]);
     GENRES.forEach((genre) => loadMore(genre, 1));
-  }, [loadMore]);
+  }, [dataStore, loadMore]);
 
   React.useEffect(() => {
     let ignore = false;
     async function loadRecommendations() {
       try {
         setRecommendationsLoading(true);
-        const data = await fetchUserRecommendations(userId);
+        const data = await fetchUserRecommendations(dataStore, userId);
         if (!ignore) {
           setRecommendations(data);
         }
@@ -156,11 +180,14 @@ export default function MoviesList({ onSelectMovie }: MoviesListProps) {
     return () => {
       ignore = true;
     };
-  }, [userId]);
+  }, [userId, dataStore]);
 
   // Fallback "For You" list if backend returns empty or cold start
   const forYouMovies = React.useMemo(() => {
-    if (recommendations.length > 0) return recommendations;
+    const withPoster = recommendations.filter(
+      (movie) => !isPlaceholderPoster(movie.posterUrl),
+    );
+    if (withPoster.length > 0) return withPoster;
     // Curate top items from popular genres (Sci-Fi, Drama, Action)
     const fallback: MovieCatalogItem[] = [];
     for (const g of ["Sci-Fi", "Drama", "Action"]) {

@@ -24,7 +24,7 @@ Returns the embedded recommendations array for a movie, via [`recommendation.svc
 
 ## `GET /api/movies/genre/:genre/page/:page/size/:pageSize`
 
-Paginated listing for one genre. `page` ≥ 1, `1 ≤ pageSize ≤ 100`; otherwise `400`. Calls `listMoviesByGenrePage`.
+Paginated listing for one genre. `page` ≥ 1, `1 ≤ pageSize ≤ 100`; otherwise `400`. Calls `listMoviesByGenrePage`. Add `?posterOnly=true` to exclude movies whose `posterUrl` is a seeded placeholder (`/img/posters/...`); pagination is applied after the filter, so pages stay full.
 
 ## `GET /api/movies/limit/:limit`
 
@@ -43,6 +43,6 @@ fetch("/api/movies/limit/50", {
 });
 ```
 
-For `POST`/`PATCH`, the same override fields (`dataStore`, `database`, `collection`) can be included directly in the JSON body instead of headers — the movies management page ([`movies/page.tsx`](../movies/page.tsx)) does this, letting a user pick the store/database/collection from the UI.
+For `POST`/`PATCH`, the same override fields (`dataStore`, `database`, `collection`) can be included directly in the JSON body instead of headers — the movies management page ([`admin/movies/page.tsx`](../admin/movies/page.tsx)) does this, letting a user pick the store/database/collection from the UI.
 
 Note: the server-action client [`movieCatalogClient.svc.ts`](./movie-catalog-client-service.md) that other pages use bypasses this flexibility — it always hardcodes Mongo / `EntertainmentSystemDB`.

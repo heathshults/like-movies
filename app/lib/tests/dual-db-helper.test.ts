@@ -186,6 +186,24 @@ describe("dual-db-helper (mongo)", () => {
         ctx("mongo", "movieCatalog"),
       ),
     ).toEqual({ items: [movie, movie], hasMore: true });
+    expect(mongoCollection.find).toHaveBeenLastCalledWith({ genre: "Drama" });
+
+    mongoCollection.find.mockReturnValueOnce(cursor([movie]));
+    await helper.listMoviesByGenrePage(
+      "Drama",
+      1,
+      2,
+      ctx("mongo", "movieCatalog"),
+      true,
+    );
+    const [posterFilter] = mongoCollection.find.mock.lastCall as unknown as [
+      { genre: string; posterUrl: { $not: RegExp } },
+    ];
+    expect(posterFilter.genre).toBe("Drama");
+    expect(posterFilter.posterUrl.$not.test("/img/posters/poster-01.svg")).toBe(
+      true,
+    );
+    expect(posterFilter.posterUrl.$not.test("/api/posters/a.jpg")).toBe(false);
   });
 
   it("creates, updates and patches documents", async () => {
@@ -299,6 +317,33 @@ describe("dual-db-helper (cosmos)", () => {
         ctx("cosmos", "movieCatalog"),
       ),
     ).toEqual({ items: [movie], hasMore: false });
+    expect(cosmosContainer.items.query).toHaveBeenLastCalledWith({
+      query:
+        "SELECT * FROM c WHERE c.genre = @genre ORDER BY c.releaseDate DESC OFFSET @offset LIMIT @limit",
+      parameters: [
+        { name: "@genre", value: "Drama" },
+        { name: "@offset", value: 0 },
+        { name: "@limit", value: 6 },
+      ],
+    });
+
+    await helper.listMoviesByGenrePage(
+      "Drama",
+      2,
+      5,
+      ctx("cosmos", "movieCatalog"),
+      true,
+    );
+    expect(cosmosContainer.items.query).toHaveBeenLastCalledWith({
+      query:
+        "SELECT * FROM c WHERE c.genre = @genre AND NOT STARTSWITH(c.posterUrl, @posterPrefix) ORDER BY c.releaseDate DESC OFFSET @offset LIMIT @limit",
+      parameters: [
+        { name: "@genre", value: "Drama" },
+        { name: "@posterPrefix", value: "/img/posters/" },
+        { name: "@offset", value: 5 },
+        { name: "@limit", value: 6 },
+      ],
+    });
   });
 
   it("creates and replaces movies", async () => {

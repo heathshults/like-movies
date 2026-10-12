@@ -21,57 +21,30 @@ import {
 } from "@mui/material";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 
-import type { MovieCatalogItem } from "../api/data/schema";
-import { GENRES } from "../config/genres";
-import { genId } from "../lib/genId";
-import { useDatabaseSelection } from "../ui/DatabaseSelectionContext";
+import type { MovieCatalogItem } from "../../api/data/schema";
+import { GENRES } from "../../config/genres";
+import { genId } from "../../lib/genId";
+import { useDatabaseSelection } from "../../ui/DatabaseSelectionContext";
+import {
+  initialMoviesState,
+  moviesReducer,
+  type MovieDraft,
+} from "./moviesReducer";
 
 const SLOW_RESPONSE_MS = 2_000;
-const EMPTY_DRAFT: {
-  title: string;
-  genre: string;
-  releaseDate: string;
-  durationMinutes: string;
-  description: string;
-  tags: string;
-  videoUrl: string;
-  posterUrl: string;
-} = {
-  title: "",
-  genre: GENRES[0],
-  releaseDate: "",
-  durationMinutes: "",
-  description: "",
-  tags: "",
-  videoUrl: "",
-  posterUrl: "",
-};
-
-type MovieDraft = typeof EMPTY_DRAFT;
-
-function toDraft(movie: MovieCatalogItem): MovieDraft {
-  return {
-    title: movie.title,
-    genre: movie.genre,
-    releaseDate: movie.releaseDate,
-    durationMinutes: String(movie.durationMinutes),
-    description: movie.description,
-    tags: movie.tags.join(", "),
-    videoUrl: movie.videoUrl,
-    posterUrl: movie.posterUrl,
-  };
-}
 
 export default function MoviesPage() {
-  const [movies, setMovies] = React.useState<MovieCatalogItem[]>([]);
-  const [drawerOpen, setDrawerOpen] = React.useState(false);
-  const [editingMovie, setEditingMovie] =
-    React.useState<MovieCatalogItem | null>(null);
-  const [draft, setDraft] = React.useState<MovieDraft>(EMPTY_DRAFT);
-  const [loading, setLoading] = React.useState(true);
-  const [saving, setSaving] = React.useState(false);
-  const [slowDatabase, setSlowDatabase] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+  const [state, dispatch] = React.useReducer(moviesReducer, initialMoviesState);
+  const {
+    movies,
+    drawerOpen,
+    editingMovie,
+    draft,
+    loading,
+    saving,
+    slowDatabase,
+    error,
+  } = state;
   const [gridMounted, setGridMounted] = React.useState(false);
   const { dataStore } = useDatabaseSelection();
   const [databaseName, setDatabaseName] = React.useState(
@@ -94,7 +67,7 @@ export default function MoviesPage() {
         console.warn(
           `Cosmos DB ${label} request exceeded ${SLOW_RESPONSE_MS}ms`,
         );
-        setSlowDatabase(true);
+        dispatch({ type: "SET_SLOW_DATABASE", value: true });
       }, SLOW_RESPONSE_MS);
 
       try {
@@ -107,8 +80,7 @@ export default function MoviesPage() {
   );
 
   const loadMovies = React.useCallback(async () => {
-    setLoading(true);
-    setError(null);
+    dispatch({ type: "LOAD_START" });
     try {
       const result = await runDatabaseRequest("list", async () => {
         const response = await fetch("/api/movies/limit/500", {
@@ -117,15 +89,15 @@ export default function MoviesPage() {
         if (!response.ok) throw new Error("Unable to load movies.");
         return response.json() as Promise<MovieCatalogItem[]>;
       });
-      setMovies(result);
+      dispatch({ type: "LOAD_SUCCESS", movies: result });
     } catch (requestError) {
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "Unable to load movies.",
-      );
-    } finally {
-      setLoading(false);
+      dispatch({
+        type: "LOAD_FAILURE",
+        message:
+          requestError instanceof Error
+            ? requestError.message
+            : "Unable to load movies.",
+      });
     }
   }, [dataHeaders, runDatabaseRequest]);
 
@@ -139,22 +111,13 @@ export default function MoviesPage() {
     return () => window.clearTimeout(timer);
   }, []);
 
-  const openCreate = () => {
-    setEditingMovie(null);
-    setDraft(EMPTY_DRAFT);
-    setError(null);
-    setDrawerOpen(true);
-  };
+  const openCreate = () => dispatch({ type: "OPEN_CREATE" });
 
-  const openEdit = (movie: MovieCatalogItem) => {
-    setEditingMovie(movie);
-    setDraft(toDraft(movie));
-    setError(null);
-    setDrawerOpen(true);
-  };
+  const openEdit = (movie: MovieCatalogItem) =>
+    dispatch({ type: "OPEN_EDIT", movie });
 
   const updateDraft = (field: keyof MovieDraft, value: string) => {
-    setDraft((currentDraft) => ({ ...currentDraft, [field]: value }));
+    dispatch({ type: "UPDATE_DRAFT", field, value });
   };
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -165,7 +128,10 @@ export default function MoviesPage() {
       !draft.releaseDate ||
       !Number.isFinite(durationMinutes)
     ) {
-      setError("Title, release date, and duration are required.");
+      dispatch({
+        type: "SET_ERROR",
+        message: "Title, release date, and duration are required.",
+      });
       return;
     }
 
@@ -179,8 +145,8 @@ export default function MoviesPage() {
         .filter(Boolean),
     };
 
-    setSaving(true);
-    setError(null);
+    const isUpdate = Boolean(editingMovie);
+    dispatch({ type: "SAVE_START" });
     try {
       const savedMovie = await runDatabaseRequest(
         editingMovie ? "update" : "create",
@@ -211,22 +177,15 @@ export default function MoviesPage() {
           return response.json() as Promise<MovieCatalogItem>;
         },
       );
-      setMovies((currentMovies) =>
-        editingMovie
-          ? currentMovies.map((movie) =>
-              movie.id === savedMovie.id ? savedMovie : movie,
-            )
-          : [savedMovie, ...currentMovies],
-      );
-      setDrawerOpen(false);
+      dispatch({ type: "SAVE_SUCCESS", movie: savedMovie, isUpdate });
     } catch (requestError) {
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "Unable to save movie.",
-      );
-    } finally {
-      setSaving(false);
+      dispatch({
+        type: "SAVE_FAILURE",
+        message:
+          requestError instanceof Error
+            ? requestError.message
+            : "Unable to save movie.",
+      });
     }
   };
 
@@ -345,7 +304,7 @@ export default function MoviesPage() {
       <Drawer
         anchor="right"
         open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
+        onClose={() => dispatch({ type: "CLOSE_DRAWER" })}
       >
         <Box
           component="form"
@@ -365,7 +324,7 @@ export default function MoviesPage() {
             </Typography>
             <IconButton
               aria-label="Close movie form"
-              onClick={() => setDrawerOpen(false)}
+              onClick={() => dispatch({ type: "CLOSE_DRAWER" })}
             >
               <CloseIcon />
             </IconButton>
@@ -452,12 +411,12 @@ export default function MoviesPage() {
       <Snackbar
         open={slowDatabase}
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-        onClose={() => setSlowDatabase(false)}
+        onClose={() => dispatch({ type: "SET_SLOW_DATABASE", value: false })}
       >
         <Alert
           severity="warning"
           variant="filled"
-          onClose={() => setSlowDatabase(false)}
+          onClose={() => dispatch({ type: "SET_SLOW_DATABASE", value: false })}
         >
           database taking too long to respond
         </Alert>

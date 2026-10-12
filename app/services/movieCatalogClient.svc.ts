@@ -2,12 +2,15 @@
 import type { MovieCatalogItem } from "../api/data/schema";
 import { getBaseUrl } from "../lib/getBaseUrl";
 import { getAdminSettings } from "../lib/admin-settings";
+import type { DataStore } from "../ui/DatabaseSelectionContext";
 
-const MOVIE_HEADERS = {
-  "X-Data-Store": "mongo",
-  "X-Data-Database": "EntertainmentSystemDB",
-  "X-Data-Collection": "movieCatalog",
-};
+function movieHeaders(store: DataStore, collection = "movieCatalog") {
+  return {
+    "X-Data-Store": store,
+    "X-Data-Database": "EntertainmentSystemDB",
+    "X-Data-Collection": collection,
+  };
+}
 
 export interface MoviesPage {
   items: MovieCatalogItem[];
@@ -30,18 +33,19 @@ export async function clearMoviePageCache() {
  * Paginated per genre (default 15/page) since the catalog holds 250k+ movies.
  */
 export async function fetchMoviesByGenre(
+  store: DataStore,
   genre: string,
   page: number,
   pageSize = 15,
 ): Promise<MoviesPage> {
   const { cacheTtlHours } = await getAdminSettings();
-  const cacheKey = `${genre}:${page}:${pageSize}:${cacheTtlHours}`;
+  const cacheKey = `${store}:${genre}:${page}:${pageSize}:${cacheTtlHours}:posterOnly`;
   const cached = moviePageCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return cached.page;
 
   const res = await fetch(
-    `${getBaseUrl()}/api/movies/genre/${encodeURIComponent(genre)}/page/${page}/size/${pageSize}`,
-    { headers: MOVIE_HEADERS },
+    `${getBaseUrl()}/api/movies/genre/${encodeURIComponent(genre)}/page/${page}/size/${pageSize}?posterOnly=true`,
+    { headers: movieHeaders(store) },
   );
   if (!res.ok) {
     throw new Error(`Failed to fetch movies: ${res.status}`);
@@ -58,12 +62,13 @@ export async function fetchMoviesByGenre(
  * Fetch personalized movie recommendations for a user based on their profile and favorite genres.
  */
 export async function fetchUserRecommendations(
+  store: DataStore,
   userId = "user_001",
 ): Promise<MovieCatalogItem[]> {
   try {
     const res = await fetch(
       `${getBaseUrl()}/api/users/${encodeURIComponent(userId)}/recommendations`,
-      { headers: { ...MOVIE_HEADERS, "X-Data-Collection": "users" } },
+      { headers: movieHeaders(store, "users") },
     );
     if (!res.ok) return [];
     return res.json();
@@ -77,13 +82,14 @@ export async function fetchUserRecommendations(
  * Fetch companion recommendations for a specific movie.
  */
 export async function fetchMovieRecommendations(
+  store: DataStore,
   genre: string,
   movieId: string,
 ): Promise<{ movieId: string; title: string }[]> {
   try {
     const res = await fetch(
       `${getBaseUrl()}/api/movies/genre/${encodeURIComponent(genre)}/${encodeURIComponent(movieId)}/recommendations`,
-      { headers: MOVIE_HEADERS },
+      { headers: movieHeaders(store) },
     );
     if (!res.ok) return [];
     return res.json();

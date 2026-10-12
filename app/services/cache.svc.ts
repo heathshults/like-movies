@@ -51,8 +51,15 @@ export async function listMoviesByGenrePage(
   page: number,
   pageSize: number,
   context: DataContext,
+  posterOnly = false,
 ): Promise<{ items: MovieCatalogItem[]; hasMore: boolean }> {
-  return listMoviesByGenrePageFromDb(genre, page, pageSize, context);
+  return listMoviesByGenrePageFromDb(
+    genre,
+    page,
+    pageSize,
+    context,
+    posterOnly,
+  );
 }
 
 export async function getMediaServerForAccessPoint(

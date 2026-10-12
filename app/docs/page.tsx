@@ -14,11 +14,11 @@ import "./docs.css";
 
 export default function DocsIndexPage() {
   return (
-    <Container maxWidth="md" sx={{ py: 4 }}>
+    <Container id="docs-container" maxWidth="md" sx={{ py: 4 }}>
       <Typography variant="h4" sx={{ mb: 3 }}>
         Documentation
       </Typography>
-      <Paper>
+      <Paper classes={{ root: "docs-paper" }}>
         <List>
           {DOCS.map((doc) => (
             <ListItemButton

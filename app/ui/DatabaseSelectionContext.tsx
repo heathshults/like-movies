@@ -2,7 +2,7 @@
 
 import * as React from "react";
 
-type DataStore = "mongo" | "cosmos";
+export type DataStore = "mongo" | "cosmos";
 
 export type StoreHealth = Record<DataStore, boolean>;
 

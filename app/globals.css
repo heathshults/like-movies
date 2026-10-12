@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./assets/css/highlightjs.css";
 
 :root {
   --background: #ffffff;

@@ -30,7 +30,7 @@ import "./Navigation.css";
 
 const pages = [
   { name: "Home", path: "/" },
-  { name: "Movies", path: "/movies" },
+  { name: "Movies", path: "/admin/movies" },
   { name: "Admin", path: "/admin" },
 ];
 

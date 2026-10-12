@@ -1,6 +1,7 @@
 import { Container, CosmosClient, PatchOperation } from "@azure/cosmos";
 import { Collection, MongoClient } from "mongodb";
 import { createCosmosClient, createMongoClient } from "./db-clients";
+import { PLACEHOLDER_POSTER_PREFIX } from "./poster";
 import { StoreNotConfiguredError, withStoreFallback } from "./store-health";
 import type {
   Recommendation,
@@ -214,11 +215,18 @@ async function listMoviesByGenrePageImpl(
   page: number,
   pageSize: number,
   context: DataContext,
+  posterOnly = false,
 ): Promise<{ items: MovieCatalogItem[]; hasMore: boolean }> {
   requireCollection(context, "movieCatalog");
   if (context.store === "mongo") {
+    const filter = posterOnly
+      ? {
+          genre,
+          posterUrl: { $not: new RegExp(`^${PLACEHOLDER_POSTER_PREFIX}`) },
+        }
+      : { genre };
     const resources = await getMongoCollection<MovieCatalogItem>(context)
-      .find({ genre })
+      .find(filter)
       .sort({ releaseDate: -1 })
       .skip((page - 1) * pageSize)
       .limit(pageSize + 1)
@@ -229,12 +237,17 @@ async function listMoviesByGenrePageImpl(
     };
   }
 
+  const posterClause = posterOnly
+    ? " AND NOT STARTSWITH(c.posterUrl, @posterPrefix)"
+    : "";
   const { resources } = await getCosmosContainer(context)
     .items.query<MovieCatalogItem>({
-      query:
-        "SELECT * FROM c WHERE c.genre = @genre ORDER BY c.releaseDate DESC OFFSET @offset LIMIT @limit",
+      query: `SELECT * FROM c WHERE c.genre = @genre${posterClause} ORDER BY c.releaseDate DESC OFFSET @offset LIMIT @limit`,
       parameters: [
         { name: "@genre", value: genre },
+        ...(posterOnly
+          ? [{ name: "@posterPrefix", value: PLACEHOLDER_POSTER_PREFIX }]
+          : []),
         { name: "@offset", value: (page - 1) * pageSize },
         { name: "@limit", value: pageSize + 1 },
       ],
@@ -412,9 +425,10 @@ export const listMoviesByGenrePage = (
   page: number,
   pageSize: number,
   context: DataContext,
+  posterOnly = false,
 ) =>
   withStoreFallback(context, (ctx) =>
-    listMoviesByGenrePageImpl(genre, page, pageSize, ctx),
+    listMoviesByGenrePageImpl(genre, page, pageSize, ctx, posterOnly),
   );
 
 export const getMovieById = (

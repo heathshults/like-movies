@@ -58,4 +58,10 @@
     border-radius: 4px;
     padding: 0.4rem 0.5rem;
   }
+
+  .performance-param {
+    display: block;
+    padding-left: 0.75rem;
+    color: #62ffa9c4;
+  }
 }

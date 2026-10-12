@@ -40,7 +40,6 @@ export default function PerformanceData() {
           justifyContent: "space-between",
           display: "flex",
           alignItems: "center",
-          
         }}
       >
         <span className="title">Performance Stats</span>
@@ -72,6 +71,12 @@ export default function PerformanceData() {
             <span>
               <span style={{ color: "#3ebffbb4" }}>Function: </span>
               {item.name}
+              {item.params &&
+                Object.entries(item.params).map(([key, value]) => (
+                  <span className="performance-param" key={key}>
+                    {key}: {value}
+                  </span>
+                ))}
             </span>
             <span>{Math.round(item.duration)} ms</span>
           </li>
