@@ -48,6 +48,7 @@
     "eslint-config-next": "16.3.3",
     "markdown-it": "^15.0.2",
     "react-syntax-highlighter": "^16.1.1",
+    "reactcci": "^1.14.0",
     "shiki": "^4.5.0",
     "tailwindcss": "^4",
     "tsx": "^4.23.12",

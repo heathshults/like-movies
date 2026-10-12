@@ -8,6 +8,11 @@ import {
   CardContent,
   Chip,
   Container,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
   FormControl,
   FormControlLabel,
   Grid,
@@ -31,8 +36,11 @@ import { styled } from "@mui/material/styles";
 import {
   ADMIN_SETTINGS_LIMITS,
   DEFAULT_ADMIN_SETTINGS,
+  type AdminSettings,
+  type UplinkProviderId,
 } from "../lib/admin-settings-shared";
 import { resetPublicSettingsCache } from "../ui/clientFetch";
+import { createAutosave, type AutosaveStatus } from "../ui/createAutosave";
 
 const Papers = styled(Paper)(({ theme }) => ({
   backgroundColor: "#fff",
@@ -45,7 +53,12 @@ const Papers = styled(Paper)(({ theme }) => ({
   }),
 }));
 
-const INTERNET_PROVIDERS = [
+const INTERNET_PROVIDERS: {
+  id: UplinkProviderId;
+  name: string;
+  latency: string;
+  reliability: string;
+}[] = [
   {
     id: "viasat",
     name: "Viasat Inflight Satellite",
@@ -78,39 +91,59 @@ const INTERNET_PROVIDERS = [
   },
 ];
 
+type SliderKey =
+  | "sessionTtlMinutes"
+  | "cacheTtlHours"
+  | "fetchTimeoutSeconds"
+  | "bandwidthCapMb";
+
+// live: update the label only; commit: save after a short pause; now: save immediately.
+type ChangeMode = "live" | "commit" | "now";
+
 export default function AdminSettingsPage() {
-  const [selectedProvider, setSelectedProvider] = React.useState("viasat");
-  const [sessionTtl, setSessionTtl] = React.useState<number>(
-    DEFAULT_ADMIN_SETTINGS.sessionTtlMinutes,
+  const [settings, setSettings] = React.useState<AdminSettings>(
+    DEFAULT_ADMIN_SETTINGS,
   );
-  const [backgroundSync, setBackgroundSync] = React.useState(true);
-  const [autoBackup, setAutoBackup] = React.useState(true);
-  const [cacheTtlHours, setCacheTtlHours] = React.useState<number>(
-    DEFAULT_ADMIN_SETTINGS.cacheTtlHours,
-  );
-  const [fetchTimeoutEnabled, setFetchTimeoutEnabled] = React.useState(
-    DEFAULT_ADMIN_SETTINGS.fetchTimeoutEnabled,
-  );
-  const [fetchTimeoutSeconds, setFetchTimeoutSeconds] = React.useState<number>(
-    DEFAULT_ADMIN_SETTINGS.fetchTimeoutSeconds,
-  );
-  const [rateLimiting, setRateLimiting] = React.useState(true);
-  const [bandwidthCapMb, setBandwidthCapMb] = React.useState(250);
-  const [savedAlert, setSavedAlert] = React.useState(false);
+  const [loaded, setLoaded] = React.useState(false);
+  const [status, setStatus] = React.useState<AutosaveStatus>("idle");
   const [errorAlert, setErrorAlert] = React.useState<string | null>(null);
-  const [isSaving, setIsSaving] = React.useState(false);
+  const [confirmingReset, setConfirmingReset] = React.useState(false);
+
+  const [autosave] = React.useState(() =>
+    createAutosave<AdminSettings>({
+      save: async (value) => {
+        const response = await fetch("/api/admin/settings", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(value),
+        });
+        if (!response.ok) throw new Error("Unable to save settings.");
+        resetPublicSettingsCache();
+      },
+      onStatus: (next, error) => {
+        setStatus(next);
+        if (next === "error") {
+          setErrorAlert(
+            error instanceof Error ? error.message : "Unable to save settings.",
+          );
+        }
+      },
+    }),
+  );
+
+  // Leaving the page shouldn't drop a change still waiting out its pause.
+  React.useEffect(() => () => autosave.flush(), [autosave]);
 
   React.useEffect(() => {
     fetch("/api/admin/settings")
       .then(async (response) => {
         if (!response.ok) throw new Error("Unable to load settings.");
-        return response.json();
+        return response.json() as Promise<AdminSettings>;
       })
-      .then((settings) => {
-        setSessionTtl(settings.sessionTtlMinutes);
-        setCacheTtlHours(settings.cacheTtlHours);
-        setFetchTimeoutEnabled(settings.fetchTimeoutEnabled);
-        setFetchTimeoutSeconds(settings.fetchTimeoutSeconds);
+      .then((stored) => {
+        const next = { ...DEFAULT_ADMIN_SETTINGS, ...stored };
+        setSettings(next);
+        setLoaded(true);
       })
       .catch((error: unknown) => {
         setErrorAlert(
@@ -119,43 +152,42 @@ export default function AdminSettingsPage() {
       });
   }, []);
 
-  const handleSave = async () => {
-    setIsSaving(true);
-    setErrorAlert(null);
-    try {
-      const response = await fetch("/api/admin/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sessionTtlMinutes: sessionTtl,
-          cacheTtlHours,
-          fetchTimeoutEnabled,
-          fetchTimeoutSeconds,
-        }),
-      });
-      if (!response.ok) throw new Error("Unable to save settings.");
-      resetPublicSettingsCache();
-      setSavedAlert(true);
-    } catch (error: unknown) {
-      setErrorAlert(
-        error instanceof Error ? error.message : "Unable to save settings.",
-      );
-    } finally {
-      setIsSaving(false);
-    }
+  const change = (patch: Partial<AdminSettings>, mode: ChangeMode) => {
+    const next = { ...settings, ...patch };
+    setSettings(next);
+    if (mode === "commit") autosave.schedule(next);
+    else if (mode === "now") autosave.saveNow(next);
   };
 
-  const handleReset = () => {
-    setSelectedProvider("viasat");
-    setBandwidthCapMb(250);
-    setBackgroundSync(true);
-    setAutoBackup(true);
-    setRateLimiting(true);
-    setSessionTtl(DEFAULT_ADMIN_SETTINGS.sessionTtlMinutes);
-    setCacheTtlHours(DEFAULT_ADMIN_SETTINGS.cacheTtlHours);
-    setFetchTimeoutEnabled(DEFAULT_ADMIN_SETTINGS.fetchTimeoutEnabled);
-    setFetchTimeoutSeconds(DEFAULT_ADMIN_SETTINGS.fetchTimeoutSeconds);
-  };
+  const sliderProps = (key: SliderKey) => ({
+    value: settings[key],
+    disabled: !loaded,
+    valueLabelDisplay: "auto" as const,
+    onChange: (_: Event, value: number | number[]) =>
+      change({ [key]: value as number } as Partial<AdminSettings>, "live"),
+    onChangeCommitted: (_: unknown, value: number | number[]) =>
+      change({ [key]: value as number } as Partial<AdminSettings>, "commit"),
+    sx: { color: "#0078D2" },
+  });
+
+  const statusChip = (() => {
+    if (!loaded) return <Chip size="small" label="Loading settings…" />;
+    if (status === "saving") return <Chip size="small" label="Saving…" />;
+    if (status === "saved") {
+      return <Chip size="small" color="success" label="All changes saved" />;
+    }
+    if (status === "error") {
+      return (
+        <Chip
+          size="small"
+          color="error"
+          label="Save failed — retry"
+          onClick={() => autosave.retry()}
+        />
+      );
+    }
+    return null;
+  })();
 
   return (
     <Container maxWidth="lg" sx={{ py: 4 }}>
@@ -175,9 +207,11 @@ export default function AdminSettingsPage() {
           </Typography>
           <Typography variant="body2" sx={{ color: "text.secondary" }}>
             Configure captive-portal TTLs, internet backhaul providers,
-            background telemetry, and offline cache backup policies.
+            background telemetry, and offline cache backup policies. Changes
+            save automatically.
           </Typography>
         </Papers>
+        <Box sx={{ ml: "auto", pr: 1 }}>{statusChip}</Box>
       </Box>
 
       <Grid container spacing={3}>
@@ -214,9 +248,15 @@ export default function AdminSettingsPage() {
                   </InputLabel>
                   <Select
                     labelId="provider-select-label"
-                    value={selectedProvider}
+                    value={settings.uplinkProvider}
                     label="Active Uplink Provider"
-                    onChange={(e) => setSelectedProvider(e.target.value)}
+                    disabled={!loaded}
+                    onChange={(e) =>
+                      change(
+                        { uplinkProvider: e.target.value as UplinkProviderId },
+                        "now",
+                      )
+                    }
                   >
                     {INTERNET_PROVIDERS.map((p) => (
                       <MenuItem key={p.id} value={p.id}>
@@ -243,7 +283,7 @@ export default function AdminSettingsPage() {
                   <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
                     <Chip
                       size="small"
-                      label={`Uplink: ${selectedProvider.toUpperCase()}`}
+                      label={`Uplink: ${settings.uplinkProvider.toUpperCase()}`}
                     />
                     <Chip
                       size="small"
@@ -252,29 +292,26 @@ export default function AdminSettingsPage() {
                     />
                     <Chip
                       size="small"
-                      label={`Reliability: ${INTERNET_PROVIDERS.find((p) => p.id === selectedProvider)?.reliability}`}
+                      label={`Reliability: ${INTERNET_PROVIDERS.find((p) => p.id === settings.uplinkProvider)?.reliability}`}
                     />
                   </Box>
                 </Box>
 
                 <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
-                  Bandwidth Throttle per Passenger: {bandwidthCapMb} MB
+                  Bandwidth Throttle per Passenger: {settings.bandwidthCapMb} MB
                 </Typography>
                 <Slider
-                  value={bandwidthCapMb}
-                  min={50}
-                  max={1000}
+                  {...sliderProps("bandwidthCapMb")}
+                  min={ADMIN_SETTINGS_LIMITS.bandwidthCapMb.min}
+                  max={ADMIN_SETTINGS_LIMITS.bandwidthCapMb.max}
                   step={50}
-                  valueLabelDisplay="auto"
-                  onChange={(_, val) => setBandwidthCapMb(val as number)}
-                  sx={{ color: "#0078D2" }}
                 />
               </CardContent>
             </Papers>
           </Card>
         </Grid>
 
-        {/* 2. TTL & Session Expiration Settings */}
+        {/* 2. Movie metadata cache */}
         <Grid size={{ xs: 12, md: 6 }}>
           <Card
             variant="outlined"
@@ -308,16 +345,14 @@ export default function AdminSettingsPage() {
                     variant="subtitle2"
                     sx={{ mb: 1, fontWeight: 600 }}
                   >
-                    Movie Metadata Edge Cache TTL: {cacheTtlHours} Hours
+                    Movie Metadata Edge Cache TTL: {settings.cacheTtlHours}{" "}
+                    Hours
                   </Typography>
                   <Slider
-                    value={cacheTtlHours}
+                    {...sliderProps("cacheTtlHours")}
                     min={ADMIN_SETTINGS_LIMITS.cacheTtlHours.min}
                     max={ADMIN_SETTINGS_LIMITS.cacheTtlHours.max}
                     step={1}
-                    valueLabelDisplay="auto"
-                    onChange={(_, val) => setCacheTtlHours(val as number)}
-                    sx={{ color: "#0078D2" }}
                   />
                 </Box>
               </CardContent>
@@ -345,23 +380,21 @@ export default function AdminSettingsPage() {
                 >
                   Every visitor gets a guest session on arrival, even when not
                   signed in. Sessions are stored in Cosmos DB and expire this
-                  long after the visitor's last activity.
+                  long after the visitor&apos;s last activity.
                 </Typography>
 
                 <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
-                  Session TTL: {sessionTtl} Minutes ({sessionTtl * 60} Seconds)
+                  Session TTL: {settings.sessionTtlMinutes} Minutes (
+                  {settings.sessionTtlMinutes * 60} Seconds)
                 </Typography>
                 <Slider
-                  value={sessionTtl}
+                  {...sliderProps("sessionTtlMinutes")}
                   min={ADMIN_SETTINGS_LIMITS.sessionTtlMinutes.min}
                   max={ADMIN_SETTINGS_LIMITS.sessionTtlMinutes.max}
                   step={15}
-                  valueLabelDisplay="auto"
-                  onChange={(_, val) => setSessionTtl(val as number)}
-                  sx={{ color: "#0078D2" }}
                 />
                 <Typography variant="caption" sx={{ color: "text.secondary" }}>
-                  Applies to sessions created after saving.
+                  Applies to sessions created after the change.
                 </Typography>
               </CardContent>
             </Papers>
@@ -394,8 +427,11 @@ export default function AdminSettingsPage() {
                 <FormControlLabel
                   control={
                     <Switch
-                      checked={fetchTimeoutEnabled}
-                      onChange={(e) => setFetchTimeoutEnabled(e.target.checked)}
+                      checked={settings.fetchTimeoutEnabled}
+                      disabled={!loaded}
+                      onChange={(e) =>
+                        change({ fetchTimeoutEnabled: e.target.checked }, "now")
+                      }
                       color="primary"
                     />
                   }
@@ -403,17 +439,14 @@ export default function AdminSettingsPage() {
                   sx={{ mb: 1 }}
                 />
                 <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
-                  Abort after: {fetchTimeoutSeconds} Seconds
+                  Abort after: {settings.fetchTimeoutSeconds} Seconds
                 </Typography>
                 <Slider
-                  value={fetchTimeoutSeconds}
+                  {...sliderProps("fetchTimeoutSeconds")}
                   min={ADMIN_SETTINGS_LIMITS.fetchTimeoutSeconds.min}
                   max={ADMIN_SETTINGS_LIMITS.fetchTimeoutSeconds.max}
                   step={1}
-                  disabled={!fetchTimeoutEnabled}
-                  valueLabelDisplay="auto"
-                  onChange={(_, val) => setFetchTimeoutSeconds(val as number)}
-                  sx={{ color: "#0078D2" }}
+                  disabled={!loaded || !settings.fetchTimeoutEnabled}
                 />
               </CardContent>
             </Papers>
@@ -448,9 +481,13 @@ export default function AdminSettingsPage() {
                       <FormControlLabel
                         control={
                           <Switch
-                            checked={backgroundSync}
+                            checked={settings.backgroundSyncEnabled}
+                            disabled={!loaded}
                             onChange={(e) =>
-                              setBackgroundSync(e.target.checked)
+                              change(
+                                { backgroundSyncEnabled: e.target.checked },
+                                "now",
+                              )
                             }
                             color="primary"
                           />
@@ -480,8 +517,14 @@ export default function AdminSettingsPage() {
                       <FormControlLabel
                         control={
                           <Switch
-                            checked={autoBackup}
-                            onChange={(e) => setAutoBackup(e.target.checked)}
+                            checked={settings.autoBackupEnabled}
+                            disabled={!loaded}
+                            onChange={(e) =>
+                              change(
+                                { autoBackupEnabled: e.target.checked },
+                                "now",
+                              )
+                            }
                             color="primary"
                           />
                         }
@@ -510,8 +553,14 @@ export default function AdminSettingsPage() {
                       <FormControlLabel
                         control={
                           <Switch
-                            checked={rateLimiting}
-                            onChange={(e) => setRateLimiting(e.target.checked)}
+                            checked={settings.rateLimitingEnabled}
+                            disabled={!loaded}
+                            onChange={(e) =>
+                              change(
+                                { rateLimitingEnabled: e.target.checked },
+                                "now",
+                              )
+                            }
                             color="primary"
                           />
                         }
@@ -545,20 +594,10 @@ export default function AdminSettingsPage() {
                   <Button
                     variant="outlined"
                     color="inherit"
-                    onClick={handleReset}
+                    disabled={!loaded}
+                    onClick={() => setConfirmingReset(true)}
                   >
                     Reset to Aircraft Defaults
-                  </Button>
-                  <Button
-                    variant="contained"
-                    onClick={handleSave}
-                    disabled={isSaving}
-                    sx={{
-                      backgroundColor: "#0078D2",
-                      "&:hover": { backgroundColor: "#005ea6" },
-                    }}
-                  >
-                    {isSaving ? "Saving..." : "Save Inflight Configuration"}
                   </Button>
                 </Box>
               </CardContent>
@@ -567,21 +606,28 @@ export default function AdminSettingsPage() {
         </Grid>
       </Grid>
 
-      <Snackbar
-        open={savedAlert}
-        autoHideDuration={4000}
-        onClose={() => setSavedAlert(false)}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-      >
-        <Alert
-          severity="success"
-          sx={{ width: "100%" }}
-          onClose={() => setSavedAlert(false)}
-        >
-          Configuration updated successfully. Settings synced across in-cabin
-          edge servers.
-        </Alert>
-      </Snackbar>
+      <Dialog open={confirmingReset} onClose={() => setConfirmingReset(false)}>
+        <DialogTitle>Reset to aircraft defaults?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Every setting on this page returns to its default value and is saved
+            right away.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmingReset(false)}>Cancel</Button>
+          <Button
+            color="error"
+            onClick={() => {
+              setConfirmingReset(false);
+              change(DEFAULT_ADMIN_SETTINGS, "now");
+            }}
+          >
+            Reset
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       <Snackbar
         open={errorAlert !== null}
         autoHideDuration={5000}
