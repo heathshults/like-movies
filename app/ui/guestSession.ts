@@ -2,12 +2,14 @@ export const GUEST_COOKIE = "guestSessionId";
 
 const GUEST_ID_PATTERN = /^guest_[A-Za-z0-9-]{8,64}$/;
 
+export const isGuestId = (value: string) => GUEST_ID_PATTERN.test(value);
+
 function readGuestCookie(): string | undefined {
   const entry = document.cookie
     .split("; ")
     .find((part) => part.startsWith(`${GUEST_COOKIE}=`));
   const value = entry?.slice(GUEST_COOKIE.length + 1);
-  return value && GUEST_ID_PATTERN.test(value) ? value : undefined;
+  return value && isGuestId(value) ? value : undefined;
 }
 
 /** Returns the visitor's guest id, creating it (and its cookie) on first visit. */

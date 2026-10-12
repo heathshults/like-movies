@@ -17,6 +17,7 @@ import {
   normalizeEmail,
   toAuthUser,
 } from "@/app/lib/auth/users";
+import { carryGuestState } from "@/app/lib/auth/guest";
 
 const WINDOW_MS = 15 * 60 * 1000;
 // One limiter per account being guessed, one per source spraying many accounts.
@@ -62,6 +63,7 @@ export async function POST(request: NextRequest) {
 
     perAccount.reset(accountKey);
     const user = toAuthUser(record);
+    await carryGuestState(request, user.id);
     const response = NextResponse.json({
       user,
       redirectTo: safeReturnTo(

@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import type { UserSessionItem } from "../api/data/schema";
+import { DEFAULT_DEPLOYMENT_ID } from "../config/deployment";
+import { useAuth } from "./AuthContext";
 import { fetchWithAdminTimeout, getPublicSettings } from "./clientFetch";
 import { getOrCreateGuestId } from "./guestSession";
 
@@ -14,8 +16,6 @@ export interface SessionContextValue {
   updateWifi: (status: UserSessionItem["wifiStatus"]) => Promise<void>;
   refreshSession: () => Promise<void>;
 }
-
-const DEFAULT_DEPLOYMENT_ID = "fleet_bus_8821";
 
 // Sessions always live in Cosmos, whatever store the catalog toggle selects.
 const headers = {
@@ -48,8 +48,9 @@ const fallbackSession = (
 });
 
 /**
- * Without an explicit `userId` every visitor is a guest: an id kept in the
- * `guestSessionId` cookie, whose session is created on first load.
+ * The session belongs to the signed-in user; for a guest it belongs to an id kept
+ * in the `guestSessionId` cookie, created on first load. Nothing starts until we
+ * know which of the two the visitor is.
  */
 export function SessionProvider({
   children,
@@ -60,14 +61,16 @@ export function SessionProvider({
   userId?: string;
   deploymentId?: string;
 }) {
+  const { user, loading: authLoading } = useAuth();
+  const signedInId = user?.id;
   const [guestId, setGuestId] = React.useState<string>();
-  const userId = userIdProp ?? guestId ?? "";
+  const userId = userIdProp ?? signedInId ?? guestId ?? "";
   const [session, setSession] = React.useState<UserSessionItem | null>(null);
   const [loading, setLoading] = React.useState(true);
   const syncTimeoutRef = React.useRef<NodeJS.Timeout | null>(null);
 
   React.useEffect(() => {
-    if (userIdProp) return;
+    if (userIdProp || authLoading || signedInId) return;
     let ignore = false;
     getPublicSettings().then(({ sessionTtlMinutes }) => {
       if (!ignore) setGuestId(getOrCreateGuestId(sessionTtlMinutes * 60));
@@ -75,7 +78,7 @@ export function SessionProvider({
     return () => {
       ignore = true;
     };
-  }, [userIdProp]);
+  }, [userIdProp, authLoading, signedInId]);
 
   const sessionUrl = `/api/sessions/${encodeURIComponent(deploymentId)}/${encodeURIComponent(userId)}`;
 

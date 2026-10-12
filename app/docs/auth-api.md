@@ -53,6 +53,12 @@ Clears the cookie.
 
 `{ user }`, or `{ user: null }` for a guest. Never cached.
 
+## Navigation and guest state
+
+The navigation bar asks `/api/auth/me` once on load ([`AuthContext`](../ui/AuthContext.tsx)). Guests see a **Sign in** button; signed-in users see an avatar menu with Profile, My account and **Sign out**. The Movies and Admin links appear only for admins. Signing in sends the visitor back to the page they were on (`returnTo`), or home if they opened `/signin` directly; signing out stays on public pages and goes home from pages that need a login.
+
+A guest's session (playback position, Wi-Fi state) belongs to the `guestSessionId` cookie. When someone signs in, signs up or returns from GitHub, [`carryGuestState`](../lib/auth/guest.ts) copies that state into their own session (creating it if needed), so they pick up where they left off. It is best-effort: a failure is logged and never blocks the sign-in.
+
 ## Sign in with GitHub
 
 A standard OAuth authorization-code flow ([`github.ts`](../lib/auth/github.ts)). The sign-in page's "Continue with GitHub" button is enabled only when `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` are set.

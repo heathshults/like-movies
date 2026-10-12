@@ -25,6 +25,7 @@ import {
   findUserByGithubId,
   toAuthUser,
 } from "@/app/lib/auth/users";
+import { carryGuestState } from "@/app/lib/auth/guest";
 import {
   signinErrorUrl,
   type SigninErrorCode,
@@ -83,12 +84,10 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    const user = toAuthUser(record);
+    await carryGuestState(request, user.id);
     const response = redirectTo(request, safeReturnTo(stored.returnTo));
-    setSessionCookie(
-      response,
-      await createSessionToken(toAuthUser(record)),
-      secure,
-    );
+    setSessionCookie(response, await createSessionToken(user), secure);
     return clearState(response, secure);
   } catch (error) {
     console.error("GitHub sign-in failed", error);
