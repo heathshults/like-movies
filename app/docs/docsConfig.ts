@@ -13,4 +13,5 @@ export const DOCS: DocEntry[] = [
   { slug: "movies-api", title: "Movies API" },
   { slug: "movies-page-state", title: "Movies Page State" },
   { slug: "admin-settings-api", title: "Admin Settings API" },
+  { slug: "auth-api", title: "Authentication API" },
 ];
