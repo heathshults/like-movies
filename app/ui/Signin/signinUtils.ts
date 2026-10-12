@@ -62,3 +62,27 @@ export function validateSignUp(
 }
 
 export const hasErrors = (errors: object) => Object.keys(errors).length > 0;
+
+const SIGNIN_ERRORS = {
+  github_unavailable: "GitHub sign-in isn't set up yet.",
+  github_denied: "GitHub sign-in was cancelled.",
+  github_failed: "GitHub sign-in didn't work. Please try again.",
+  github_email_in_use:
+    "An account with your GitHub email already exists. Sign in with your password instead.",
+} as const;
+
+export type SigninErrorCode = keyof typeof SIGNIN_ERRORS;
+
+/** Where the GitHub routes send someone whose sign-in didn't work. */
+export const signinErrorUrl = (code: SigninErrorCode) =>
+  `/signin?error=${code}`;
+
+/** The message for an `?error=` code from the URL; unknown codes show nothing. */
+export function signinErrorMessage(
+  code: string | string[] | undefined,
+): string | undefined {
+  const value = Array.isArray(code) ? code[0] : code;
+  return value && Object.hasOwn(SIGNIN_ERRORS, value)
+    ? SIGNIN_ERRORS[value as SigninErrorCode]
+    : undefined;
+}

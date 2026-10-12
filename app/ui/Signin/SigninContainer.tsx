@@ -5,10 +5,7 @@ import type { SignInValues, SignUpValues } from "./signinUtils";
 
 const FALLBACK_ERROR = "Something went wrong. Please try again.";
 
-async function post(
-  url: string,
-  payload: object,
-): Promise<string | undefined> {
+async function post(url: string, payload: object): Promise<string | undefined> {
   const response = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -28,11 +25,17 @@ async function post(
 export default function SigninContainer({
   returnTo,
   githubHref,
-}: Readonly<{ returnTo?: string; githubHref?: string }>) {
+  initialError,
+}: Readonly<{
+  returnTo?: string;
+  githubHref?: string;
+  initialError?: string;
+}>) {
   return (
     <Signin
       returnTo={returnTo}
       githubHref={githubHref}
+      initialError={initialError}
       onSignIn={(values: SignInValues, target) =>
         post("/api/auth/signin", { ...values, returnTo: target })
       }

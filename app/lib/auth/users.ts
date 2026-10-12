@@ -39,10 +39,23 @@ export async function findUserByEmail(
   return resources[0];
 }
 
+export async function findUserByGithubId(
+  githubId: string,
+): Promise<UserRecord | undefined> {
+  const { resources } = await getUsers()
+    .items.query<UserRecord>({
+      query: "SELECT * FROM c WHERE c.githubId = @githubId",
+      parameters: [{ name: "@githubId", value: githubId }],
+    })
+    .fetchAll();
+  return resources[0];
+}
+
 export async function createUser(input: {
   name: string;
   email: string;
-  passwordHash: string;
+  passwordHash?: string;
+  githubId?: string;
   role?: Role;
 }): Promise<UserRecord> {
   const user: UserRecord = {
@@ -52,7 +65,8 @@ export async function createUser(input: {
     favoriteGenres: [],
     createdAt: new Date().toISOString(),
     role: input.role ?? "standard",
-    passwordHash: input.passwordHash,
+    ...(input.passwordHash && { passwordHash: input.passwordHash }),
+    ...(input.githubId && { githubId: input.githubId }),
   };
   await getUsers().items.create(user);
   return user;

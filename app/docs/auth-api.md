@@ -53,6 +53,24 @@ Clears the cookie.
 
 `{ user }`, or `{ user: null }` for a guest. Never cached.
 
+## Sign in with GitHub
+
+A standard OAuth authorization-code flow ([`github.ts`](../lib/auth/github.ts)). The sign-in page's "Continue with GitHub" button is enabled only when `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` are set.
+
+1. `GET /api/auth/github?returnTo=<path>` makes a random `state`, stores it with the (sanitized) page to return to in a signed, `HttpOnly`, 10-minute `oauth_state` cookie scoped to `/api/auth/github`, and redirects to GitHub asking for the `read:user user:email` scopes.
+2. GitHub sends the browser to `GET /api/auth/github/callback?code&state`. The callback is refused (`/signin?error=github_failed`) unless the cookie is present, valid and unexpired, and its `state` matches the one in the URL (constant-time compare). The cookie is cleared on every outcome, so a state is used once.
+3. The server exchanges the code for a token (secret never reaches the browser), reads the profile and the **verified primary email**, then:
+   - finds the account by **GitHub id**: signs it in, whatever its role;
+   - or, if there is none, creates a **standard** account (`githubId`, no password; the email, or `<id>+<login>@users.noreply.github.com` when GitHub has no verified one);
+   - or, if that email already belongs to a different account, refuses with `github_email_in_use`. Accounts are never linked by email alone, because that would let anyone who controls a matching GitHub email take the account over.
+4. It sets the session cookie and redirects to the remembered page (`/` if none).
+
+Failures redirect to `/signin?error=<code>` and the page shows a message: `github_unavailable`, `github_denied` (cancelled), `github_failed`, `github_email_in_use`. Nothing about the cause is shown; it is logged on the server.
+
+Setup: register an OAuth app at GitHub with the callback `https://<your host>/api/auth/github/callback`. GitHub only accepts that registered URL, so if the browser may reach the app on other hosts or ports, set `AUTH_URL` (for example `https://localhost`) to pin the origin; otherwise it is taken from the request (`X-Forwarded-Host` / `X-Forwarded-Proto` behind nginx).
+
+GitHub accounts have no password, so password sign-in refuses them. Admin rights are never granted through GitHub; set `role` on the user document.
+
 ## Passwords
 
 Hashed with scrypt (N=32768, r=8, p=1, random 16-byte salt) and stored as `scrypt$N$r$p$salt$key`; compared in constant time ([`password.ts`](../lib/auth/password.ts)). Unicode is normalized (NFKC) first. The hash never leaves the server: API responses carry only `{ id, name, role }`.
