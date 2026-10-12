@@ -4,12 +4,28 @@ Route: `app/api/admin/settings/route.ts` → `/api/admin/settings`
 
 Manages inflight system settings and keeps a Cosmos DB container's `defaultTtl` in sync with the configured session TTL.
 
-| Setting               | Range   | Default | Used by                                                                              |
-| --------------------- | ------- | ------- | ------------------------------------------------------------------------------------ |
-| `sessionTtlMinutes`   | 15–480  | 120     | Cosmos session expiry and new-session TTL (see [sessions-api.md](./sessions-api.md)) |
-| `cacheTtlHours`       | 1–72    | 24      | Movie page cache in [`movieCatalogClient.svc.ts`](./movie-catalog-client-service.md) |
-| `fetchTimeoutEnabled` | boolean | `false` | Abort requests that get no response in time                                          |
-| `fetchTimeoutSeconds` | 1–60    | 10      | The abort delay when enabled                                                         |
+| Setting                                                             | Range                                          | Default  | Used by                                                                              |
+| ------------------------------------------------------------------- | ---------------------------------------------- | -------- | ------------------------------------------------------------------------------------ |
+| `sessionTtlMinutes`                                                 | 15–480                                         | 120      | Cosmos session expiry and new-session TTL (see [sessions-api.md](./sessions-api.md)) |
+| `cacheTtlHours`                                                     | 1–72                                           | 24       | Movie page cache in [`movieCatalogClient.svc.ts`](./movie-catalog-client-service.md) |
+| `fetchTimeoutEnabled`                                               | boolean                                        | `false`  | Abort requests that get no response in time                                          |
+| `fetchTimeoutSeconds`                                               | 1–60                                           | 10       | The abort delay when enabled                                                         |
+| `uplinkProvider`                                                    | `viasat`, `gogo`, `starlink`, `att`, `verizon` | `viasat` | Stored only; nothing reads it yet                                                    |
+| `bandwidthCapMb`                                                    | 50–1000                                        | 250      | Stored only; nothing enforces it yet                                                 |
+| `backgroundSyncEnabled`, `autoBackupEnabled`, `rateLimitingEnabled` | boolean                                        | `true`   | Stored only; no background service behind them yet                                   |
+
+The "stored only" settings are saved so the admin page shows the same values when someone returns, but they don't change app behaviour.
+
+## Autosave
+
+The admin page has no Save button. Every change is sent as a full `PATCH` (below):
+
+- Switches and the provider select save immediately.
+- Sliders update their label while dragging and save when released, after a 400 ms pause (so holding an arrow key sends one request).
+- Saves never overlap: while one is in flight, newer values replace each other and only the latest is sent next. This is [`createAutosave`](../ui/createAutosave.ts).
+- A pending change is flushed when the page is left. A change made less than 400 ms before closing the tab can be lost.
+- Controls stay disabled until the stored settings have loaded, so defaults can never overwrite them.
+- A chip beside the title shows Saving / All changes saved / Save failed (click to retry). "Reset to Aircraft Defaults" asks for confirmation, then saves the defaults at once.
 
 Defaults, limits and validation live in [`admin-settings-shared.ts`](../lib/admin-settings-shared.ts) so the admin page and the route share them.
 
@@ -31,7 +47,7 @@ Returns the current settings from [`admin-settings.ts`](../lib/admin-settings.ts
 
 ## `PATCH /api/admin/settings`
 
-Body must be `{ sessionTtlMinutes, cacheTtlHours, fetchTimeoutEnabled, fetchTimeoutSeconds }` within the ranges above — validated by `isValidAdminSettings`. On success:
+Body must be the complete settings object (every field in the table above) within the ranges shown — validated by `isValidAdminSettings`. On success:
 
 1. `updateCosmosSessionTtl` — creates/updates the Cosmos `userSessions` container's `defaultTtl` to match `sessionTtlMinutes * 60`.
 2. `saveAdminSettings` — persists settings (see `admin-settings.ts`).

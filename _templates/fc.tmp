@@ -1,0 +1,13 @@
+import "./#NAME.css"
+
+interface #NAME#Props  {
+    data: Record<string, unknown>
+}
+
+export default function #NAME#({data}: #NAME#Props) {
+    return (
+        <>
+            
+        </>
+    )
+}

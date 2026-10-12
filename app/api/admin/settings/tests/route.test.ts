@@ -1,11 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const settings = {
-  sessionTtlMinutes: 120,
-  cacheTtlHours: 24,
-  fetchTimeoutEnabled: false,
-  fetchTimeoutSeconds: 10,
-};
+import { DEFAULT_ADMIN_SETTINGS } from "@/app/lib/admin-settings-shared";
+
+const settings = DEFAULT_ADMIN_SETTINGS;
 
 const getAdminSettings = vi.fn();
 const saveAdminSettings = vi.fn();
