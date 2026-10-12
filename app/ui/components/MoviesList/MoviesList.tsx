@@ -96,6 +96,7 @@ export default function MoviesList({ onSelectMovie }: MoviesListProps) {
         [genre]: { ...prev[genre], loading: true },
       }));
       const startedAt = performance.now();
+      let failure: "timeout" | "error" | undefined;
       // Responses from a store that is no longer selected must not touch the rows.
       const isCurrent = () => storeRef.current === dataStore;
       fetchMoviesByGenre(dataStore, genre, page, PAGE_SIZE)
@@ -127,6 +128,10 @@ export default function MoviesList({ onSelectMovie }: MoviesListProps) {
         })
         .catch((error: unknown) => {
           console.error(`Failed to load ${genre} movies`, error);
+          failure =
+            error instanceof Error && /timed out/i.test(error.message)
+              ? "timeout"
+              : "error";
           if (!isCurrent()) return;
           setRows((prev) => ({
             ...prev,
@@ -141,6 +146,7 @@ export default function MoviesList({ onSelectMovie }: MoviesListProps) {
               genre,
               page,
               store: servingStoreRef.current ?? dataStore,
+              ...(failure && { result: failure }),
             },
           );
           loadingGenresRef.current.delete(loadKey);
@@ -158,6 +164,7 @@ export default function MoviesList({ onSelectMovie }: MoviesListProps) {
   }, [dataStore, loadMore]);
 
   React.useEffect(() => {
+    if (!userId) return;
     let ignore = false;
     async function loadRecommendations() {
       try {

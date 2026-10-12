@@ -30,6 +30,10 @@ Calls `GET /api/users/:userId/recommendations` (with `X-Data-Collection` overrid
 
 Calls `GET /api/movies/genre/:genre/:movieId/recommendations`. Returns `[]` on any failure instead of throwing.
 
+## Request timeout
+
+Each request goes through `fetchWithTimeout`, using the admin **Request Timeouts** setting (see [admin-settings-api.md](./admin-settings-api.md)). On timeout, `fetchMoviesByGenre` throws `Request timed out after Ns`; the recommendation functions return `[]`. If settings cannot be read, recommendations are fetched without a timeout.
+
 ## Choosing a database
 
 Every fetch takes a `store` (`"mongo"` or `"cosmos"`) as its first argument; the database is always `EntertainmentSystemDB`. `MoviesList` passes the global toggle value and reloads its rows when it changes. The server may still fall back to the other store if the selected one is down (see `withStoreFallback`).

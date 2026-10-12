@@ -4,28 +4,11 @@ import { clearMoviePageCache } from "../../../services/movieCatalogClient.svc";
 import {
   getAdminSettings,
   saveAdminSettings,
-  type AdminSettings,
 } from "../../../lib/admin-settings";
+import { isValidAdminSettings } from "../../../lib/admin-settings-shared";
 
 const cosmosConnectionString = process.env.COSMOS_CONNECTION_STRING?.trim();
 const cosmosDatabase = process.env.COSMOS_DATABASE ?? "EntertainmentSystemDB";
-
-function isValidSettings(value: unknown): value is AdminSettings {
-  if (!value || typeof value !== "object") return false;
-  const settings = value as Partial<AdminSettings>;
-  const sessionTtlMinutes = settings.sessionTtlMinutes;
-  const cacheTtlHours = settings.cacheTtlHours;
-  return (
-    typeof sessionTtlMinutes === "number" &&
-    Number.isInteger(sessionTtlMinutes) &&
-    sessionTtlMinutes >= 15 &&
-    sessionTtlMinutes <= 480 &&
-    typeof cacheTtlHours === "number" &&
-    Number.isInteger(cacheTtlHours) &&
-    cacheTtlHours >= 1 &&
-    cacheTtlHours <= 72
-  );
-}
 
 async function getCosmosSessionTtlMinutes() {
   if (!cosmosConnectionString) return undefined;
@@ -96,9 +79,9 @@ export async function GET() {
 export async function PATCH(request: Request) {
   try {
     const settings: unknown = await request.json();
-    if (!isValidSettings(settings)) {
+    if (!isValidAdminSettings(settings)) {
       return NextResponse.json(
-        { error: "Invalid TTL settings." },
+        { error: "Invalid admin settings." },
         { status: 400 },
       );
     }

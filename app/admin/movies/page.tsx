@@ -25,6 +25,7 @@ import type { MovieCatalogItem } from "../../api/data/schema";
 import { GENRES } from "../../config/genres";
 import { genId } from "../../lib/genId";
 import { useDatabaseSelection } from "../../ui/DatabaseSelectionContext";
+import { fetchWithAdminTimeout } from "../../ui/clientFetch";
 import {
   initialMoviesState,
   moviesReducer,
@@ -83,7 +84,7 @@ export default function MoviesPage() {
     dispatch({ type: "LOAD_START" });
     try {
       const result = await runDatabaseRequest("list", async () => {
-        const response = await fetch("/api/movies/limit/500", {
+        const response = await fetchWithAdminTimeout("/api/movies/limit/500", {
           headers: dataHeaders,
         });
         if (!response.ok) throw new Error("Unable to load movies.");

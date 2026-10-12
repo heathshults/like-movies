@@ -54,6 +54,9 @@ const cosmosDatabase = {
 };
 const cosmosClient = { database: vi.fn(() => cosmosDatabase) };
 
+const getAdminSettings = vi.fn(async () => ({ sessionTtlMinutes: 60 }));
+vi.mock("../admin-settings", () => ({ getAdminSettings }));
+
 vi.mock("../db-clients", () => ({
   createMongoClient: vi.fn(() => mongoClient),
   createCosmosClient: vi.fn(() => cosmosClient),
@@ -116,10 +119,6 @@ describe("dual-db-helper (mongo)", () => {
       await helper.getMovieById("x", "Drama", ctx("mongo", "movieCatalog")),
     ).toBeUndefined();
 
-    mongoCollection.findOne.mockResolvedValueOnce(null);
-    expect(
-      await helper.getSession("u", "d", ctx("mongo", "userSessions")),
-    ).toBeUndefined();
     mongoCollection.findOne.mockResolvedValueOnce(null);
     expect(
       await helper.getUserProfile("u", ctx("mongo", "users")),
@@ -216,26 +215,6 @@ describe("dual-db-helper (mongo)", () => {
       item,
     );
     expect(mongoCollection.replaceOne).toHaveBeenCalled();
-
-    mongoCollection.findOne.mockResolvedValue(session);
-    expect(
-      await helper.updatePlaybackTimestamp(
-        "fleet",
-        "user_1",
-        "m",
-        10,
-        ctx("mongo", "userSessions"),
-      ),
-    ).toBe(session);
-    expect(
-      await helper.updateWifiStatus(
-        "fleet",
-        "user_1",
-        "throttled",
-        ctx("mongo", "userSessions"),
-      ),
-    ).toBe(session);
-    expect(mongoCollection.updateOne).toHaveBeenCalledTimes(2);
   });
 
   it("rejects the wrong collection without falling back", async () => {
@@ -389,6 +368,154 @@ describe("dual-db-helper (cosmos)", () => {
       expect(cosmosItem.patch).toHaveBeenCalledOnce();
     },
   );
+});
+
+describe("cosmos-only sessions", () => {
+  const mongoCtx = ctx("mongo", "userSessions");
+  const cosmosCtx = ctx("cosmos", "userSessions");
+  const cosmosEnv = { cosmos: "AccountEndpoint=x;AccountKey=y" };
+
+  beforeEach(() => {
+    mongoCollection.findOne.mockReset();
+    mongoCollection.updateOne.mockReset().mockResolvedValue({} as never);
+    cosmosItem.read.mockReset();
+    cosmosItem.patch.mockReset().mockResolvedValue({} as never);
+    cosmosContainer.items.create.mockReset().mockResolvedValue({} as never);
+  });
+
+  it("serves a mongo-selected request from cosmos and never touches mongo", async () => {
+    const { helper } = await loadHelper({
+      mongo: "mongodb://x",
+      ...cosmosEnv,
+    });
+    cosmosItem.read.mockResolvedValue({ resource: session });
+
+    expect(await helper.getSession("user_1", "fleet", mongoCtx)).toBe(session);
+    expect(await helper.createSession("fleet", "user_1", mongoCtx)).toEqual({
+      session,
+      created: false,
+    });
+    await helper.updateWifiStatus("fleet", "user_1", "throttled", mongoCtx);
+    await helper.updatePlaybackTimestamp("fleet", "user_1", "m", 5, mongoCtx);
+
+    expect(cosmosClient.database).toHaveBeenCalled();
+    expect(mongoClient.db).not.toHaveBeenCalled();
+    expect(mongoCollection.findOne).not.toHaveBeenCalled();
+    expect(mongoCollection.updateOne).not.toHaveBeenCalled();
+  });
+
+  it("does not fall back to mongo when cosmos is unavailable", async () => {
+    const { helper } = await loadHelper({ mongo: "mongodb://x" });
+
+    await expect(
+      helper.getSession("user_1", "fleet", cosmosCtx),
+    ).rejects.toThrow("COSMOS_CONNECTION_STRING must be set");
+    expect(mongoCollection.findOne).not.toHaveBeenCalled();
+  });
+
+  it("uses the default TTL when settings cannot be read", async () => {
+    const { helper } = await loadHelper(cosmosEnv);
+    getAdminSettings.mockRejectedValueOnce(new Error("settings down"));
+    cosmosItem.read
+      .mockResolvedValueOnce({ resource: undefined })
+      .mockResolvedValueOnce({ resource: session });
+
+    await helper.updateWifiStatus("fleet", "user_1", "throttled", cosmosCtx);
+
+    expect(cosmosContainer.items.create).toHaveBeenCalledWith(
+      expect.objectContaining({ ttl: 7200, allocatedTimeSeconds: 7200 }),
+    );
+  });
+
+  it("returns an existing session untouched", async () => {
+    const { helper } = await loadHelper(cosmosEnv);
+    cosmosItem.read.mockResolvedValueOnce({ resource: session });
+
+    expect(await helper.createSession("fleet", "user_1", cosmosCtx)).toEqual({
+      session,
+      created: false,
+    });
+    expect(cosmosContainer.items.create).not.toHaveBeenCalled();
+  });
+
+  it("creates a cosmos session with the configured ttl", async () => {
+    const { helper } = await loadHelper(cosmosEnv);
+    cosmosItem.read.mockResolvedValueOnce({ resource: undefined });
+
+    const result = await helper.createSession("fleet", "guest_1", cosmosCtx);
+    expect(result.created).toBe(true);
+    expect(cosmosContainer.items.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "guest_1",
+        deploymentId: "fleet",
+        ttl: 3600,
+        wifiStatus: "authenticated",
+      }),
+    );
+  });
+
+  it("treats a cosmos 409 as an existing session", async () => {
+    const { helper } = await loadHelper(cosmosEnv);
+    cosmosContainer.items.create.mockRejectedValueOnce(
+      Object.assign(new Error("conflict"), { code: 409 }),
+    );
+    cosmosItem.read
+      .mockResolvedValueOnce({ resource: undefined })
+      .mockResolvedValueOnce({ resource: session });
+    expect(await helper.createSession("fleet", "guest_1", cosmosCtx)).toEqual({
+      session,
+      created: false,
+    });
+
+    cosmosContainer.items.create.mockRejectedValueOnce(
+      Object.assign(new Error("conflict"), { code: 409 }),
+    );
+    cosmosItem.read.mockResolvedValue({ resource: undefined });
+    const raced = await helper.createSession("fleet", "guest_2", cosmosCtx);
+    expect(raced.created).toBe(false);
+    expect(raced.session).toMatchObject({ id: "guest_2" });
+  });
+
+  it("rethrows other cosmos create errors", async () => {
+    const { helper } = await loadHelper(cosmosEnv);
+    cosmosItem.read.mockResolvedValue({ resource: undefined });
+    cosmosContainer.items.create.mockRejectedValueOnce(
+      Object.assign(new Error("bad request"), { code: 400 }),
+    );
+    await expect(
+      helper.createSession("fleet", "guest_1", cosmosCtx),
+    ).rejects.toThrow("bad request");
+  });
+
+  it("touches a session by stamping lastActiveAt", async () => {
+    const { helper } = await loadHelper(cosmosEnv);
+
+    expect(await helper.touchSession("fleet", "user_1", cosmosCtx)).toBe(true);
+    expect(cosmosContainer.item).toHaveBeenCalledWith("user_1", "fleet");
+    const [{ operations }] = cosmosItem.patch.mock.lastCall as unknown as [
+      { operations: { op: string; path: string; value: string }[] },
+    ];
+    expect(operations).toEqual([
+      { op: "set", path: "/lastActiveAt", value: expect.any(String) },
+    ]);
+    expect(Number.isNaN(Date.parse(operations[0].value))).toBe(false);
+  });
+
+  it("reports a missing session on touch and rethrows other errors", async () => {
+    const { helper } = await loadHelper(cosmosEnv);
+
+    cosmosItem.patch.mockRejectedValueOnce(
+      Object.assign(new Error("not found"), { code: 404 }),
+    );
+    expect(await helper.touchSession("fleet", "gone", cosmosCtx)).toBe(false);
+
+    cosmosItem.patch.mockRejectedValueOnce(
+      Object.assign(new Error("throttled"), { code: 429 }),
+    );
+    await expect(
+      helper.touchSession("fleet", "user_1", cosmosCtx),
+    ).rejects.toThrow("throttled");
+  });
 });
 
 describe("fallback and health", () => {

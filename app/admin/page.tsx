@@ -8,7 +8,6 @@ import {
   CardContent,
   Chip,
   Container,
-  Divider,
   FormControl,
   FormControlLabel,
   Grid,
@@ -26,7 +25,14 @@ import SettingsIcon from "@mui/icons-material/Settings";
 import WifiIcon from "@mui/icons-material/Wifi";
 import TimerIcon from "@mui/icons-material/Timer";
 import BackupIcon from "@mui/icons-material/Backup";
+import MovieIcon from "@mui/icons-material/Movie";
+import HourglassBottomIcon from "@mui/icons-material/HourglassBottom";
 import { styled } from "@mui/material/styles";
+import {
+  ADMIN_SETTINGS_LIMITS,
+  DEFAULT_ADMIN_SETTINGS,
+} from "../lib/admin-settings-shared";
+import { resetPublicSettingsCache } from "../ui/clientFetch";
 
 const Papers = styled(Paper)(({ theme }) => ({
   backgroundColor: "#fff",
@@ -74,10 +80,20 @@ const INTERNET_PROVIDERS = [
 
 export default function AdminSettingsPage() {
   const [selectedProvider, setSelectedProvider] = React.useState("viasat");
-  const [sessionTtl, setSessionTtl] = React.useState<number>(120); // 120 mins = 2 hours
+  const [sessionTtl, setSessionTtl] = React.useState<number>(
+    DEFAULT_ADMIN_SETTINGS.sessionTtlMinutes,
+  );
   const [backgroundSync, setBackgroundSync] = React.useState(true);
   const [autoBackup, setAutoBackup] = React.useState(true);
-  const [cacheTtlHours, setCacheTtlHours] = React.useState<number>(24);
+  const [cacheTtlHours, setCacheTtlHours] = React.useState<number>(
+    DEFAULT_ADMIN_SETTINGS.cacheTtlHours,
+  );
+  const [fetchTimeoutEnabled, setFetchTimeoutEnabled] = React.useState(
+    DEFAULT_ADMIN_SETTINGS.fetchTimeoutEnabled,
+  );
+  const [fetchTimeoutSeconds, setFetchTimeoutSeconds] = React.useState<number>(
+    DEFAULT_ADMIN_SETTINGS.fetchTimeoutSeconds,
+  );
   const [rateLimiting, setRateLimiting] = React.useState(true);
   const [bandwidthCapMb, setBandwidthCapMb] = React.useState(250);
   const [savedAlert, setSavedAlert] = React.useState(false);
@@ -93,6 +109,8 @@ export default function AdminSettingsPage() {
       .then((settings) => {
         setSessionTtl(settings.sessionTtlMinutes);
         setCacheTtlHours(settings.cacheTtlHours);
+        setFetchTimeoutEnabled(settings.fetchTimeoutEnabled);
+        setFetchTimeoutSeconds(settings.fetchTimeoutSeconds);
       })
       .catch((error: unknown) => {
         setErrorAlert(
@@ -111,9 +129,12 @@ export default function AdminSettingsPage() {
         body: JSON.stringify({
           sessionTtlMinutes: sessionTtl,
           cacheTtlHours,
+          fetchTimeoutEnabled,
+          fetchTimeoutSeconds,
         }),
       });
       if (!response.ok) throw new Error("Unable to save settings.");
+      resetPublicSettingsCache();
       setSavedAlert(true);
     } catch (error: unknown) {
       setErrorAlert(
@@ -122,6 +143,18 @@ export default function AdminSettingsPage() {
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleReset = () => {
+    setSelectedProvider("viasat");
+    setBandwidthCapMb(250);
+    setBackgroundSync(true);
+    setAutoBackup(true);
+    setRateLimiting(true);
+    setSessionTtl(DEFAULT_ADMIN_SETTINGS.sessionTtlMinutes);
+    setCacheTtlHours(DEFAULT_ADMIN_SETTINGS.cacheTtlHours);
+    setFetchTimeoutEnabled(DEFAULT_ADMIN_SETTINGS.fetchTimeoutEnabled);
+    setFetchTimeoutSeconds(DEFAULT_ADMIN_SETTINGS.fetchTimeoutSeconds);
   };
 
   return (
@@ -256,9 +289,9 @@ export default function AdminSettingsPage() {
                 <Box
                   sx={{ display: "flex", alignItems: "center", gap: 1, mb: 2 }}
                 >
-                  <TimerIcon color="primary" />
+                  <MovieIcon color="primary" />
                   <Typography variant="h6" sx={{ fontWeight: 600 }}>
-                    Cosmos DB TTL & Session Lifecycle
+                    Movie Metadata Edge Cache
                   </Typography>
                 </Box>
 
@@ -266,32 +299,9 @@ export default function AdminSettingsPage() {
                   variant="body2"
                   sx={{ color: "text.secondary", mb: 2 }}
                 >
-                  Automatic document expiration for userSessions, tokens, and
-                  temporary captive-portal states.
+                  How long movie pages are served from the edge cache before
+                  they are read from the database again.
                 </Typography>
-
-                <Box sx={{ mb: 3 }}>
-                  <Typography
-                    variant="subtitle2"
-                    sx={{ mb: 1, fontWeight: 600 }}
-                  >
-                    Passenger Session TTL: {sessionTtl} Minutes (
-                    {sessionTtl * 60} Seconds)
-                  </Typography>
-                  <Slider
-                    value={sessionTtl}
-                    min={15}
-                    max={480}
-                    step={15}
-                    valueLabelDisplay="auto"
-                    onChange={(_, val) => setSessionTtl(val as number)}
-                    sx={{ color: "#0078D2" }}
-                  />
-                </Box>
-
-                <Divider
-                  sx={{ my: 2, borderColor: "rgba(255,255,255,0.08)" }}
-                />
 
                 <Box sx={{ mb: 2 }}>
                   <Typography
@@ -302,14 +312,109 @@ export default function AdminSettingsPage() {
                   </Typography>
                   <Slider
                     value={cacheTtlHours}
-                    min={1}
-                    max={72}
+                    min={ADMIN_SETTINGS_LIMITS.cacheTtlHours.min}
+                    max={ADMIN_SETTINGS_LIMITS.cacheTtlHours.max}
                     step={1}
                     valueLabelDisplay="auto"
                     onChange={(_, val) => setCacheTtlHours(val as number)}
                     sx={{ color: "#0078D2" }}
                   />
                 </Box>
+              </CardContent>
+            </Papers>
+          </Card>
+        </Grid>
+
+        {/* 2b. Guest & passenger session lifecycle */}
+        <Grid size={{ xs: 12, md: 6 }}>
+          <Card variant="outlined" sx={{ height: "100%" }}>
+            <Papers>
+              <CardContent>
+                <Box
+                  sx={{ display: "flex", alignItems: "center", gap: 1, mb: 2 }}
+                >
+                  <TimerIcon color="primary" />
+                  <Typography variant="h6" sx={{ fontWeight: 600 }}>
+                    Session Lifecycle
+                  </Typography>
+                </Box>
+
+                <Typography
+                  variant="body2"
+                  sx={{ color: "text.secondary", mb: 2 }}
+                >
+                  Every visitor gets a guest session on arrival, even when not
+                  signed in. Sessions are stored in Cosmos DB and expire this
+                  long after the visitor's last activity.
+                </Typography>
+
+                <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
+                  Session TTL: {sessionTtl} Minutes ({sessionTtl * 60} Seconds)
+                </Typography>
+                <Slider
+                  value={sessionTtl}
+                  min={ADMIN_SETTINGS_LIMITS.sessionTtlMinutes.min}
+                  max={ADMIN_SETTINGS_LIMITS.sessionTtlMinutes.max}
+                  step={15}
+                  valueLabelDisplay="auto"
+                  onChange={(_, val) => setSessionTtl(val as number)}
+                  sx={{ color: "#0078D2" }}
+                />
+                <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                  Applies to sessions created after saving.
+                </Typography>
+              </CardContent>
+            </Papers>
+          </Card>
+        </Grid>
+
+        {/* 2c. Request timeouts */}
+        <Grid size={{ xs: 12, md: 6 }}>
+          <Card variant="outlined" sx={{ height: "100%" }}>
+            <Papers>
+              <CardContent>
+                <Box
+                  sx={{ display: "flex", alignItems: "center", gap: 1, mb: 2 }}
+                >
+                  <HourglassBottomIcon color="primary" />
+                  <Typography variant="h6" sx={{ fontWeight: 600 }}>
+                    Request Timeouts
+                  </Typography>
+                </Box>
+
+                <Typography
+                  variant="body2"
+                  sx={{ color: "text.secondary", mb: 2 }}
+                >
+                  Abort a request when no response arrives in time. The clock
+                  runs from sending the request until the response starts
+                  arriving, not page load time.
+                </Typography>
+
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={fetchTimeoutEnabled}
+                      onChange={(e) => setFetchTimeoutEnabled(e.target.checked)}
+                      color="primary"
+                    />
+                  }
+                  label="Abort unresolved requests"
+                  sx={{ mb: 1 }}
+                />
+                <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
+                  Abort after: {fetchTimeoutSeconds} Seconds
+                </Typography>
+                <Slider
+                  value={fetchTimeoutSeconds}
+                  min={ADMIN_SETTINGS_LIMITS.fetchTimeoutSeconds.min}
+                  max={ADMIN_SETTINGS_LIMITS.fetchTimeoutSeconds.max}
+                  step={1}
+                  disabled={!fetchTimeoutEnabled}
+                  valueLabelDisplay="auto"
+                  onChange={(_, val) => setFetchTimeoutSeconds(val as number)}
+                  sx={{ color: "#0078D2" }}
+                />
               </CardContent>
             </Papers>
           </Card>
@@ -437,7 +542,11 @@ export default function AdminSettingsPage() {
                     gap: 2,
                   }}
                 >
-                  <Button variant="outlined" color="inherit">
+                  <Button
+                    variant="outlined"
+                    color="inherit"
+                    onClick={handleReset}
+                  >
                     Reset to Aircraft Defaults
                   </Button>
                   <Button

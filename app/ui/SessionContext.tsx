@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import type { UserSessionItem } from "../api/data/schema";
-import { useDatabaseSelection } from "./DatabaseSelectionContext";
+import { fetchWithAdminTimeout, getPublicSettings } from "./clientFetch";
+import { getOrCreateGuestId } from "./guestSession";
 
 export interface SessionContextValue {
   session: UserSessionItem | null;
@@ -14,102 +15,162 @@ export interface SessionContextValue {
   refreshSession: () => Promise<void>;
 }
 
-const DEFAULT_USER_ID = "user_001";
 const DEFAULT_DEPLOYMENT_ID = "fleet_bus_8821";
+
+// Sessions always live in Cosmos, whatever store the catalog toggle selects.
+const headers = {
+  "X-Data-Store": "cosmos",
+  "X-Data-Database": "EntertainmentSystemDB",
+  "X-Data-Collection": "userSessions",
+  "Content-Type": "application/json",
+};
+
+// Touch after this fraction of the session TTL has passed since the last write.
+const TOUCH_TTL_FRACTION = 4;
+const ACTIVITY_EVENTS = ["pointerdown", "keydown", "scroll"] as const;
 
 const SessionContext = React.createContext<SessionContextValue | undefined>(
   undefined,
 );
 
+/** Used only when the session cannot be loaded or created, so the UI still works. */
+const fallbackSession = (
+  userId: string,
+  deploymentId: string,
+): UserSessionItem => ({
+  id: userId,
+  deploymentId,
+  macAddress: "AA:BB:CC:DD:EE:01",
+  wifiStatus: "authenticated",
+  dataUsedBytes: 0,
+  allocatedTimeSeconds: 7200,
+  ttl: 7200,
+});
+
+/**
+ * Without an explicit `userId` every visitor is a guest: an id kept in the
+ * `guestSessionId` cookie, whose session is created on first load.
+ */
 export function SessionProvider({
   children,
-  userId = DEFAULT_USER_ID,
+  userId: userIdProp,
   deploymentId = DEFAULT_DEPLOYMENT_ID,
 }: {
   children: React.ReactNode;
   userId?: string;
   deploymentId?: string;
 }) {
-  const { dataStore } = useDatabaseSelection();
+  const [guestId, setGuestId] = React.useState<string>();
+  const userId = userIdProp ?? guestId ?? "";
   const [session, setSession] = React.useState<UserSessionItem | null>(null);
   const [loading, setLoading] = React.useState(true);
   const syncTimeoutRef = React.useRef<NodeJS.Timeout | null>(null);
 
-  const headers = React.useMemo(
-    () => ({
-      "X-Data-Store": dataStore,
-      "X-Data-Database": "EntertainmentSystemDB",
-      "X-Data-Collection": "userSessions",
-      "Content-Type": "application/json",
-    }),
-    [dataStore],
-  );
+  React.useEffect(() => {
+    if (userIdProp) return;
+    let ignore = false;
+    getPublicSettings().then(({ sessionTtlMinutes }) => {
+      if (!ignore) setGuestId(getOrCreateGuestId(sessionTtlMinutes * 60));
+    });
+    return () => {
+      ignore = true;
+    };
+  }, [userIdProp]);
+
+  const sessionUrl = `/api/sessions/${encodeURIComponent(deploymentId)}/${encodeURIComponent(userId)}`;
+
+  // Loads the session, creating it when it doesn't exist yet.
+  const loadOrCreateSession = React.useCallback(async () => {
+    const res = await fetchWithAdminTimeout(sessionUrl, { headers });
+    if (res.ok) return (await res.json()) as UserSessionItem;
+    if (res.status !== 404) return undefined;
+
+    const created = await fetchWithAdminTimeout(sessionUrl, {
+      method: "POST",
+      headers,
+    });
+    return created.ok
+      ? ((await created.json()) as UserSessionItem)
+      : fallbackSession(userId, deploymentId);
+  }, [deploymentId, sessionUrl, userId]);
 
   const refreshSession = React.useCallback(async () => {
+    if (!userId) return;
     try {
-      const res = await fetch(
-        `/api/sessions/${encodeURIComponent(deploymentId)}/${encodeURIComponent(userId)}`,
-        { headers },
-      );
-      if (res.ok) {
-        const data: UserSessionItem = await res.json();
-        setSession(data);
-      } else if (res.status === 404) {
-        // Initialize default in-memory session if not found
-        setSession({
-          id: userId,
-          deploymentId,
-          macAddress: "AA:BB:CC:DD:EE:01",
-          wifiStatus: "authenticated",
-          dataUsedBytes: 0,
-          allocatedTimeSeconds: 7200,
-          ttl: 7200,
-        });
-      }
+      const data = await loadOrCreateSession();
+      if (data) setSession(data);
     } catch (err) {
       console.warn("Failed to fetch user session:", err);
     } finally {
       setLoading(false);
     }
-  }, [deploymentId, headers, userId]);
+  }, [loadOrCreateSession, userId]);
 
   React.useEffect(() => {
+    if (!userId) return;
     let ignore = false;
-    async function load() {
-      try {
-        const res = await fetch(
-          `/api/sessions/${encodeURIComponent(deploymentId)}/${encodeURIComponent(userId)}`,
-          { headers },
-        );
-        if (!ignore && res.ok) {
-          const data: UserSessionItem = await res.json();
-          setSession(data);
-        } else if (!ignore && res.status === 404) {
-          setSession({
-            id: userId,
-            deploymentId,
-            macAddress: "AA:BB:CC:DD:EE:01",
-            wifiStatus: "authenticated",
-            dataUsedBytes: 0,
-            allocatedTimeSeconds: 7200,
-            ttl: 7200,
-          });
-        }
-      } catch (err) {
-        if (!ignore) {
-          console.warn("Failed to fetch user session:", err);
-        }
-      } finally {
-        if (!ignore) {
-          setLoading(false);
-        }
-      }
-    }
-    load();
+    loadOrCreateSession()
+      .then((data) => {
+        if (!ignore && data) setSession(data);
+      })
+      .catch((err) => {
+        if (!ignore) console.warn("Failed to fetch user session:", err);
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
     return () => {
       ignore = true;
     };
-  }, [deploymentId, headers, userId]);
+  }, [loadOrCreateSession, userId]);
+
+  // Cosmos expires a session a TTL after its last write, so an active visitor is
+  // touched now and then; an idle tab is left to expire.
+  React.useEffect(() => {
+    if (!userId) return;
+    let touchIntervalMs: number | undefined;
+    let lastTouch = Date.now();
+    getPublicSettings().then(({ sessionTtlMinutes }) => {
+      touchIntervalMs = (sessionTtlMinutes * 60_000) / TOUCH_TTL_FRACTION;
+    });
+
+    const touch = async () => {
+      try {
+        const res = await fetchWithAdminTimeout(sessionUrl, {
+          method: "PATCH",
+          headers,
+          body: JSON.stringify({ touch: true }),
+        });
+        // The session expired while the tab was open: establish a new one.
+        if (res.status === 404) await refreshSession();
+      } catch (err) {
+        console.warn("Failed to keep session alive:", err);
+      }
+    };
+    const onActivity = () => {
+      if (touchIntervalMs === undefined) return;
+      if (Date.now() - lastTouch < touchIntervalMs) return;
+      lastTouch = Date.now();
+      touch();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") onActivity();
+    };
+
+    for (const name of ACTIVITY_EVENTS) {
+      window.addEventListener(name, onActivity, {
+        capture: true,
+        passive: true,
+      });
+    }
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      for (const name of ACTIVITY_EVENTS) {
+        window.removeEventListener(name, onActivity, { capture: true });
+      }
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [refreshSession, sessionUrl, userId]);
 
   const updatePlayback = React.useCallback(
     async (movieId: string, positionSeconds: number) => {
@@ -126,6 +187,7 @@ export function SessionProvider({
           },
         };
       });
+      if (!userId) return;
 
       // Debounced network persistence
       if (syncTimeoutRef.current) {
@@ -134,44 +196,39 @@ export function SessionProvider({
 
       syncTimeoutRef.current = setTimeout(async () => {
         try {
-          await fetch(
-            `/api/sessions/${encodeURIComponent(deploymentId)}/${encodeURIComponent(userId)}`,
-            {
-              method: "PATCH",
-              headers,
-              body: JSON.stringify({
-                movieId,
-                positionSeconds: Math.floor(positionSeconds),
-              }),
-            },
-          );
+          await fetchWithAdminTimeout(sessionUrl, {
+            method: "PATCH",
+            headers,
+            body: JSON.stringify({
+              movieId,
+              positionSeconds: Math.floor(positionSeconds),
+            }),
+          });
         } catch (err) {
           console.error("Failed to persist playback state:", err);
         }
       }, 500);
     },
-    [deploymentId, headers, userId],
+    [sessionUrl, userId],
   );
 
   const updateWifi = React.useCallback(
     async (wifiStatus: UserSessionItem["wifiStatus"]) => {
       // Optimistic update
       setSession((prev) => (prev ? { ...prev, wifiStatus } : null));
+      if (!userId) return;
 
       try {
-        await fetch(
-          `/api/sessions/${encodeURIComponent(deploymentId)}/${encodeURIComponent(userId)}`,
-          {
-            method: "PATCH",
-            headers,
-            body: JSON.stringify({ wifiStatus }),
-          },
-        );
+        await fetchWithAdminTimeout(sessionUrl, {
+          method: "PATCH",
+          headers,
+          body: JSON.stringify({ wifiStatus }),
+        });
       } catch (err) {
         console.error("Failed to persist Wi-Fi state:", err);
       }
     },
-    [deploymentId, headers, userId],
+    [sessionUrl, userId],
   );
 
   return (

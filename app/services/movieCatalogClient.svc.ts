@@ -2,7 +2,18 @@
 import type { MovieCatalogItem } from "../api/data/schema";
 import { getBaseUrl } from "../lib/getBaseUrl";
 import { getAdminSettings } from "../lib/admin-settings";
+import { fetchTimeoutMs } from "../lib/admin-settings-shared";
+import { fetchWithTimeout } from "../lib/fetch-timeout";
 import type { DataStore } from "../ui/DatabaseSelectionContext";
+
+// Recommendations are best-effort, so a settings outage just means no timeout.
+async function optionalTimeoutMs() {
+  try {
+    return fetchTimeoutMs(await getAdminSettings());
+  } catch {
+    return undefined;
+  }
+}
 
 function movieHeaders(store: DataStore, collection = "movieCatalog") {
   return {
@@ -38,14 +49,16 @@ export async function fetchMoviesByGenre(
   page: number,
   pageSize = 15,
 ): Promise<MoviesPage> {
-  const { cacheTtlHours } = await getAdminSettings();
+  const settings = await getAdminSettings();
+  const { cacheTtlHours } = settings;
   const cacheKey = `${store}:${genre}:${page}:${pageSize}:${cacheTtlHours}:posterOnly`;
   const cached = moviePageCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return cached.page;
 
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${getBaseUrl()}/api/movies/genre/${encodeURIComponent(genre)}/page/${page}/size/${pageSize}?posterOnly=true`,
     { headers: movieHeaders(store) },
+    fetchTimeoutMs(settings),
   );
   if (!res.ok) {
     throw new Error(`Failed to fetch movies: ${res.status}`);
@@ -66,9 +79,10 @@ export async function fetchUserRecommendations(
   userId = "user_001",
 ): Promise<MovieCatalogItem[]> {
   try {
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `${getBaseUrl()}/api/users/${encodeURIComponent(userId)}/recommendations`,
       { headers: movieHeaders(store, "users") },
+      await optionalTimeoutMs(),
     );
     if (!res.ok) return [];
     return res.json();
@@ -87,9 +101,10 @@ export async function fetchMovieRecommendations(
   movieId: string,
 ): Promise<{ movieId: string; title: string }[]> {
   try {
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `${getBaseUrl()}/api/movies/genre/${encodeURIComponent(genre)}/${encodeURIComponent(movieId)}/recommendations`,
       { headers: movieHeaders(store) },
+      await optionalTimeoutMs(),
     );
     if (!res.ok) return [];
     return res.json();

@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../../lib/admin-settings", () => ({
-  getAdminSettings: vi.fn(async () => ({
-    sessionTtlMinutes: 120,
-    cacheTtlHours: 1,
-  })),
-}));
+const getAdminSettings = vi.hoisted(() => vi.fn());
+const defaultSettings = {
+  sessionTtlMinutes: 120,
+  cacheTtlHours: 1,
+  fetchTimeoutEnabled: false,
+  fetchTimeoutSeconds: 10,
+};
+vi.mock("../../lib/admin-settings", () => ({ getAdminSettings }));
 vi.mock("../../lib/getBaseUrl", () => ({
   getBaseUrl: () => "http://base",
 }));
@@ -25,9 +27,75 @@ function jsonResponse(body: unknown, ok = true, status = 200) {
 
 beforeEach(async () => {
   fetchMock.mockReset();
+  getAdminSettings.mockReset().mockResolvedValue(defaultSettings);
   vi.stubGlobal("fetch", fetchMock);
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   await clearMoviePageCache();
+});
+
+describe("request timeout", () => {
+  const enabled = {
+    ...defaultSettings,
+    fetchTimeoutEnabled: true,
+    fetchTimeoutSeconds: 3,
+  };
+  const hang = (_url: string, init: RequestInit) =>
+    new Promise<Response>((_resolve, reject) =>
+      init.signal?.addEventListener("abort", () =>
+        reject(new Error("aborted")),
+      ),
+    );
+
+  it("passes an abort signal when timeouts are enabled", async () => {
+    getAdminSettings.mockResolvedValue(enabled);
+    fetchMock.mockResolvedValue(jsonResponse({ items: [], hasMore: false }));
+
+    await fetchMoviesByGenre("mongo", "Action", 1);
+    expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("rejects a slow genre request with a timeout message", async () => {
+    vi.useFakeTimers();
+    try {
+      getAdminSettings.mockResolvedValue(enabled);
+      fetchMock.mockImplementation(hang);
+
+      const pending = fetchMoviesByGenre("mongo", "Action", 1);
+      const assertion = expect(pending).rejects.toThrow(
+        "Request timed out after 3s",
+      );
+      await vi.advanceTimersByTimeAsync(3000);
+      await assertion;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("applies the timeout to recommendations and degrades to []", async () => {
+    vi.useFakeTimers();
+    try {
+      getAdminSettings.mockResolvedValue(enabled);
+      fetchMock.mockImplementation(hang);
+
+      const user = fetchUserRecommendations("mongo", "u1");
+      const movie = fetchMovieRecommendations("mongo", "Drama", "m1");
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(await user).toEqual([]);
+      expect(await movie).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("fetches without a timeout when settings cannot be read", async () => {
+    getAdminSettings.mockRejectedValue(new Error("mongo down"));
+    fetchMock.mockResolvedValue(jsonResponse([{ id: "m1" }]));
+
+    expect(await fetchUserRecommendations("mongo", "u1")).toEqual([
+      { id: "m1" },
+    ]);
+    expect(fetchMock.mock.calls[0][1].signal).toBeUndefined();
+  });
 });
 
 describe("fetchMoviesByGenre", () => {

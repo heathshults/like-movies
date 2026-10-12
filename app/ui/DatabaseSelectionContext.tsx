@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { fetchWithAdminTimeout } from "./clientFetch";
 
 export type DataStore = "mongo" | "cosmos";
 
@@ -39,9 +40,12 @@ export function DatabaseSelectionProvider({
     let active = true;
     const poll = async () => {
       try {
-        const response = await fetch("/api/health/data-stores", {
-          cache: "no-store",
-        });
+        const response = await fetchWithAdminTimeout(
+          "/api/health/data-stores",
+          {
+            cache: "no-store",
+          },
+        );
         const body = await response.json();
         if (active) {
           setStoreHealth({
