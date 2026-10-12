@@ -80,3 +80,52 @@ export function sessionCookieOptions(secure: boolean) {
     maxAge: SESSION_MAX_AGE_SECONDS,
   };
 }
+
+export const OAUTH_STATE_COOKIE = "oauth_state";
+export const OAUTH_STATE_MAX_AGE_SECONDS = 10 * 60;
+// A different audience, so a state token can never pass as a session (or the reverse).
+const OAUTH_AUDIENCE = "like-movies-oauth";
+
+/** Signed record of a sign-in in progress: the random `state` and where to return to. */
+export async function createOAuthStateToken(
+  state: string,
+  returnTo: string,
+): Promise<string> {
+  return new SignJWT({ state, returnTo })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuer(ISSUER)
+    .setAudience(OAUTH_AUDIENCE)
+    .setIssuedAt()
+    .setExpirationTime(`${OAUTH_STATE_MAX_AGE_SECONDS}s`)
+    .sign(getKey());
+}
+
+export async function verifyOAuthStateToken(
+  token: string | undefined,
+): Promise<{ state: string; returnTo: string } | undefined> {
+  if (!token) return undefined;
+  try {
+    const { payload } = await jwtVerify(token, getKey(), {
+      issuer: ISSUER,
+      audience: OAUTH_AUDIENCE,
+      algorithms: ["HS256"],
+    });
+    const { state, returnTo } = payload;
+    return typeof state === "string" && typeof returnTo === "string"
+      ? { state, returnTo }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// Lax so the cookie comes back on GitHub's redirect; scoped to the sign-in routes.
+export function oauthStateCookieOptions(secure: boolean) {
+  return {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    secure,
+    path: "/api/auth/github",
+    maxAge: OAUTH_STATE_MAX_AGE_SECONDS,
+  };
+}

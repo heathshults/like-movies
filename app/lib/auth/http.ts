@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import {
   SESSION_COOKIE,
@@ -47,6 +48,19 @@ export function publicOrigin(request: Request): string {
       ? "https"
       : own.protocol.replace(":", "");
   return `${proto}://${host}`;
+}
+
+/** Redirect to a path on the host the browser used (Next needs an absolute URL). */
+export function redirectTo(request: Request, path: string) {
+  const response = NextResponse.redirect(new URL(path, publicOrigin(request)));
+  response.headers.set("Cache-Control", "no-store");
+  return response;
+}
+
+export function constantTimeEqual(a: string, b: string): boolean {
+  const left = Buffer.from(a);
+  const right = Buffer.from(b);
+  return left.length === right.length && timingSafeEqual(left, right);
 }
 
 export function jsonError(
