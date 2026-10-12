@@ -7,6 +7,7 @@ import type {
   WifiAccessPointProfile,
 } from "./api/data/schema";
 import { buildMovie, parseMovieRow } from "./lib/movie-seed-mapper";
+import { buildSeedAuthUsers } from "./lib/seed-auth-users";
 import {
   planMovieSeed,
   seedMovies,
@@ -119,6 +120,10 @@ const SAMPLE_DATA: SampleData = {
 };
 
 async function prepareTargets(): Promise<PreparedSeedTarget[]> {
+  const sample: SampleData = {
+    ...SAMPLE_DATA,
+    authUsers: await buildSeedAuthUsers(process.env, logger.warn),
+  };
   const candidates: [
     string,
     string | undefined,
@@ -128,11 +133,7 @@ async function prepareTargets(): Promise<PreparedSeedTarget[]> {
       "mongo",
       MONGO_CONNECTION_STRING,
       () =>
-        prepareMongoTarget(
-          MONGO_CONNECTION_STRING!,
-          MONGO_DATABASE_ID,
-          SAMPLE_DATA,
-        ),
+        prepareMongoTarget(MONGO_CONNECTION_STRING!, MONGO_DATABASE_ID, sample),
     ],
     [
       "cosmos",
@@ -141,7 +142,7 @@ async function prepareTargets(): Promise<PreparedSeedTarget[]> {
         prepareCosmosTarget(
           COSMOS_CONNECTION_STRING!,
           COSMOS_DATABASE_ID,
-          SAMPLE_DATA,
+          sample,
         ),
     ],
   ];

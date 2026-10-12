@@ -1,0 +1,75 @@
+# Authentication API Documentation
+
+Sign-in with email and password, plus roles that decide which pages and APIs a visitor can use. Everything is enforced by [`proxy.ts`](../../proxy.ts), which runs before every page and API request.
+
+## Visitors and roles
+
+| Visitor               | Can use                                                                                       |
+| --------------------- | --------------------------------------------------------------------------------------------- |
+| Guest (not signed in) | Home, docs, the movie catalog (read), session and settings-for-browser APIs, the sign-in page |
+| Standard user         | Everything a guest can, plus Account and Profile                                              |
+| Admin                 | Everything, including `/admin/**`, `/api/admin/**` and writes to `/api/movies/**`             |
+
+The rules live in [`policy.ts`](../lib/auth/policy.ts) (`requirementFor`, `checkAccess`). Anything not listed as public needs a signed-in user, so a new route is protected until someone decides to open it up. Paths are decoded, lower-cased and de-duplicated before they are matched, so `/%61dmin` or `//Admin` can't slip past.
+
+Roles are stored on the user document (`role: "standard" | "admin"`; missing means standard). Nobody can promote themselves: admins come from the seed or the database.
+
+## What happens to a request
+
+- Allowed: it goes through.
+- A guest asking for a protected **page** is redirected to `/signin?returnTo=<page and query>`.
+- A guest asking for a protected **API** gets `401 { error }`.
+- A signed-in user without the role gets `403` (JSON for APIs, plain text for pages).
+
+## Session cookie
+
+A successful sign-in sets `session`: a signed JWT (HS256, via `jose`) holding the user id, name and role, valid for 8 hours. The cookie is `HttpOnly`, `SameSite=Lax`, `Path=/`, and `Secure` when the request is HTTPS (directly or through a proxy sending `X-Forwarded-Proto: https`).
+
+- `AUTH_SECRET` (at least 32 characters) signs the token. Generate one with `openssl rand -base64 48`. Without it nobody can sign in and every protected path treats you as a guest (an error is logged once).
+- The role is read from the token, so a role change applies after the next sign-in. Signing out clears the cookie but doesn't revoke a copy of the token that was already stolen; it expires on its own.
+
+## Endpoints
+
+All four are public, and the two `POST`s that take credentials require `Content-Type: application/json` (a cross-site form can't send that, which keeps them out of reach of CSRF).
+
+### `POST /api/auth/signin`
+
+Body `{ email, password, returnTo? }`. Returns `{ user: { id, name, role }, redirectTo }` and sets the cookie. `redirectTo` is `returnTo` only when it is a same-origin path ([`safeReturnTo`](../lib/auth/return-to.ts)); otherwise `/`.
+
+- `401 Invalid email or password.` for an unknown account, a wrong password, an account with no password (such as a GitHub-only one) or a password over 128 characters. All take the same time: an unknown email is checked against a throwaway hash.
+- `429` with `Retry-After` after 5 attempts per account and address, or 30 per address, in 15 minutes. A successful sign-in clears the per-account count. The limiter is in memory, so it resets when the server restarts.
+
+### `POST /api/auth/signup`
+
+Body `{ name, email, password, confirmPassword, returnTo? }`, validated with the same rules as the form ([`signinUtils.ts`](../ui/Signin/signinUtils.ts): password 8-128 characters). Creates a **standard** user and signs them in (`201`, same response as sign-in).
+
+- `400 { error, fields }` for invalid input, `409` if the email already has an account, `429` after 10 sign-ups an hour from one address.
+
+### `POST /api/auth/signout`
+
+Clears the cookie.
+
+### `GET /api/auth/me`
+
+`{ user }`, or `{ user: null }` for a guest. Never cached.
+
+## Passwords
+
+Hashed with scrypt (N=32768, r=8, p=1, random 16-byte salt) and stored as `scrypt$N$r$p$salt$key`; compared in constant time ([`password.ts`](../lib/auth/password.ts)). Unicode is normalized (NFKC) first. The hash never leaves the server: API responses carry only `{ id, name, role }`.
+
+## Users
+
+Accounts live in the Cosmos `users` container only, like sessions ([`users.ts`](../lib/auth/users.ts)). Email is stored lower-cased and looked up with a cross-partition query. There is no unique-email constraint, so two simultaneous sign-ups with one email could both succeed.
+
+## Seeded accounts
+
+`pnpm seed` creates an admin and a standard account if they don't exist, with passwords from the environment ([`seed-auth-users.ts`](../lib/seed-auth-users.ts)):
+
+| Variable              | Default             |                         |
+| --------------------- | ------------------- | ----------------------- |
+| `SEED_ADMIN_EMAIL`    | `admin@example.com` |                         |
+| `SEED_ADMIN_PASSWORD` | none                | required, 8+ characters |
+| `SEED_USER_EMAIL`     | `user@example.com`  |                         |
+| `SEED_USER_PASSWORD`  | none                | required, 8+ characters |
+
+An account whose password is missing is skipped with a warning. Existing accounts are not changed, so changing the variable later doesn't change the stored password.
