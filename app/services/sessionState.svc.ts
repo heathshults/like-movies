@@ -1,5 +1,7 @@
 import {
+  createSession as createSessionInDb,
   getSession as getSessionFromDb,
+  touchSession as touchSessionInDb,
   updatePlaybackTimestamp,
   updateWifiStatus,
 } from "../lib/dual-db-helper";
@@ -16,6 +18,22 @@ export async function getSession(
   context: DataContext,
 ): Promise<UserSessionItem | undefined> {
   return getSessionFromDb(userId, deploymentId, context);
+}
+
+export async function createSession(
+  userId: string,
+  deploymentId: string,
+  context: DataContext,
+): Promise<{ session: UserSessionItem; created: boolean }> {
+  return createSessionInDb(deploymentId, userId, context);
+}
+
+export async function touchSession(
+  deploymentId: string,
+  userId: string,
+  context: DataContext,
+): Promise<boolean> {
+  return touchSessionInDb(deploymentId, userId, context);
 }
 
 export async function updatePlaybackPosition(

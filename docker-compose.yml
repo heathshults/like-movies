@@ -28,6 +28,14 @@ services:
       COSMOS_DATABASE: ${COSMOS_DATABASE:-EntertainmentSystemDB}
       DATA_STORE: ${DATA_STORE:-mongo}
       FORCE_RESEED: "${FORCE_RESEED:-false}"
+      AUTH_SECRET: ${AUTH_SECRET:-}
+      AUTH_URL: ${AUTH_URL:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@example.com}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_USER_EMAIL: ${SEED_USER_EMAIL:-user@example.com}
+      SEED_USER_PASSWORD: ${SEED_USER_PASSWORD:-}
       MEDIA_SERVER_URL: "https://localhost:8092"
       PLACEHOLDER_VIDEO_URL: "https://localhost:8092/sample-video.mov"
     depends_on:

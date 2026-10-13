@@ -13,6 +13,7 @@ import type {
   WifiAccessPointProfile,
 } from "../api/data/schema";
 import { createCosmosClient, createMongoClient } from "./db-clients";
+import type { UserRecord } from "./auth/users";
 import {
   MOVIE_SEED_MARKER_ID,
   type SeedMarker,
@@ -24,6 +25,8 @@ export interface SampleData {
   users: UserProfile[];
   userSessions: UserSessionItem[];
   sessionTtlSeconds: number;
+  /** Accounts that can sign in (with roles and password hashes); Cosmos only. */
+  authUsers?: UserRecord[];
 }
 
 export interface PreparedSeedTarget extends SeedTarget {
@@ -212,6 +215,7 @@ export async function prepareCosmosTarget(
     await Promise.all([
       ...sample.wifiAccessPoints.map((ap) => accessPoints.items.upsert(ap)),
       ...sample.users.map((user) => createIfMissing(users, user)),
+      ...(sample.authUsers ?? []).map((user) => createIfMissing(users, user)),
       ...sample.userSessions.map((session) =>
         createIfMissing(sessions, session),
       ),

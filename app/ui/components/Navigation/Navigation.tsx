@@ -22,16 +22,27 @@ import WifiIcon from "@mui/icons-material/Wifi";
 import WifiOffIcon from "@mui/icons-material/WifiOff";
 import Chip from "@mui/material/Chip";
 import Tooltip from "@mui/material/Tooltip";
+import Avatar from "@mui/material/Avatar";
+import Divider from "@mui/material/Divider";
 import Link from "next/link";
+import { useAuth } from "../../AuthContext";
+import { requestSignOut } from "../../authClient";
+import {
+  afterSignOutUrl,
+  navPagesFor,
+  signinHref,
+  type NavPage,
+} from "../../authNav";
+import { getInitials } from "../../user/Account/accountUtils";
 import { useDatabaseSelection } from "../../DatabaseSelectionContext";
 import { useSession } from "../../SessionContext";
 import { DOCS } from "../../../docs/docsConfig";
 import "./Navigation.css";
 
-const pages = [
+const pages: NavPage[] = [
   { name: "Home", path: "/" },
-  { name: "Movies", path: "/movies" },
-  { name: "Admin", path: "/admin" },
+  { name: "Movies", path: "/admin/movies", adminOnly: true },
+  { name: "Admin", path: "/admin", adminOnly: true },
 ];
 
 const Search = styled("div")(({ theme }) => ({
@@ -91,6 +102,21 @@ export default function Navigation() {
     useDatabaseSelection();
   const servingLabel = describeServingStore(servingStore, dataStore);
   const { session, updateWifi } = useSession();
+  const { user, loading: authLoading } = useAuth();
+  const visiblePages = navPagesFor(pages, user?.role);
+  const handleSignIn = () =>
+    window.location.assign(
+      signinHref(window.location.pathname, window.location.search),
+    );
+  const handleSignOut = async () => {
+    setAnchorEl(null);
+    setMobileMoreAnchorEl(null);
+    if (await requestSignOut()) {
+      window.location.assign(
+        afterSignOutUrl(window.location.pathname, window.location.search),
+      );
+    }
+  };
   const [anchorEl, setAnchorEl] = React.useState<null | HTMLElement>(null);
   const [mobileMoreAnchorEl, setMobileMoreAnchorEl] =
     React.useState<null | HTMLElement>(null);
@@ -154,8 +180,7 @@ export default function Navigation() {
       open={isMenuOpen}
       onClose={handleMenuClose}
     >
-      {pages.map((page) => (
-        // <Link key={page.name} href={page.path}>
+      {visiblePages.map((page) => (
         <MenuItem
           key={page.name}
           component={Link}
@@ -164,14 +189,44 @@ export default function Navigation() {
         >
           {page.name}
         </MenuItem>
-        // </Link>
       ))}
-      <Link href="/profile">
-        <MenuItem onClick={handleMenuClose}>Profile</MenuItem>
-      </Link>
-      <Link href="/account">
-        <MenuItem onClick={handleMenuClose}>My account</MenuItem>
-      </Link>
+      {user
+        ? [
+            <Divider key="divider" />,
+            <MenuItem key="who" disabled sx={{ opacity: "1 !important" }}>
+              <Box>
+                <Typography variant="subtitle2">{user.name}</Typography>
+                <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                  {user.role === "admin" ? "Administrator" : "Member"}
+                </Typography>
+              </Box>
+            </MenuItem>,
+            <MenuItem
+              key="profile"
+              component={Link}
+              href="/profile"
+              onClick={handleMenuClose}
+            >
+              Profile
+            </MenuItem>,
+            <MenuItem
+              key="account"
+              component={Link}
+              href="/account"
+              onClick={handleMenuClose}
+            >
+              My account
+            </MenuItem>,
+            <MenuItem key="signout" onClick={handleSignOut}>
+              Sign out
+            </MenuItem>,
+          ]
+        : [
+            <Divider key="divider" />,
+            <MenuItem key="signin" onClick={handleSignIn}>
+              Sign in
+            </MenuItem>,
+          ]}
     </Menu>
   );
 
@@ -192,7 +247,7 @@ export default function Navigation() {
       open={isMobileMenuOpen}
       onClose={handleMobileMenuClose}
     >
-      {pages.map((page) => (
+      {visiblePages.map((page) => (
         <MenuItem
           key={page.name}
           component={Link}
@@ -268,7 +323,7 @@ export default function Navigation() {
             />
           </Search> */}
 
-          {pages.map((page) => (
+          {visiblePages.map((page) => (
             <Button
               key={page.name}
               component={Link}
@@ -438,7 +493,20 @@ export default function Navigation() {
             )}
           </Box>
 
-          <Box sx={{ display: { xs: "none", md: "flex" } }}>
+          <Box
+            sx={{ display: { xs: "none", md: "flex" }, alignItems: "center" }}
+          >
+            {!authLoading && !user && (
+              <Button
+                color="inherit"
+                variant="outlined"
+                size="small"
+                onClick={handleSignIn}
+                sx={{ mr: 1 }}
+              >
+                Sign in
+              </Button>
+            )}
             <IconButton
               size="large"
               aria-label="show 4 new mails"
@@ -466,7 +534,13 @@ export default function Navigation() {
               onClick={handleProfileMenuOpen}
               color="inherit"
             >
-              <AccountCircle />
+              {user ? (
+                <Avatar sx={{ width: 32, height: 32, fontSize: 14 }}>
+                  {getInitials(user.name)}
+                </Avatar>
+              ) : (
+                <AccountCircle />
+              )}
             </IconButton>
           </Box>
           <Box sx={{ display: { xs: "flex", md: "none" } }}>

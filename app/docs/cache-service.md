@@ -20,7 +20,7 @@ Inserts a new movie document. Delegates to `createMovie` in `dual-db-helper`.
 
 Replaces an existing movie document. Delegates to `updateMovie` in `dual-db-helper`.
 
-### `listMoviesByGenrePage(genre, page, pageSize, context)`
+### `listMoviesByGenrePage(genre, page, pageSize, context, posterOnly = false)`
 
 Paginated listing for a single genre — used by the browser-facing movie catalog since it holds 250k+ documents. Delegates to `listMoviesByGenrePage` in `dual-db-helper`.
 

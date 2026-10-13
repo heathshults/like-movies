@@ -9,6 +9,7 @@ import IconButton from "@mui/material/IconButton";
 import ChevronLeftRoundedIcon from "@mui/icons-material/ChevronLeftRounded";
 import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
 import MovieRoundedIcon from "@mui/icons-material/MovieRounded";
+import ErrorBoundary from "@/app/components/ErrorBoundary/page";
 
 import type { MovieCatalogItem } from "../../../api/data/schema";
 import {
@@ -174,178 +175,180 @@ export default function MovieGenreRow({
   } as const;
 
   return (
-    <Box sx={{ mb: 4, width: "100%" }}>
-      <Typography variant="h6" sx={{ mb: 1.5, fontWeight: 600 }}>
-        {genre}
-      </Typography>
-      <Box className="MoviesList-rowFrame" sx={{ position: "relative" }}>
-        {edges.canScrollLeft && (
-          <IconButton
-            className="MoviesList-arrow"
-            aria-label={`Scroll ${genre} left`}
-            onClick={() =>
-              scrollRow(
-                -1,
-                pageScrollAmount(rowRef.current?.clientWidth ?? 0, CARD_STEP),
-              )
-            }
-            sx={{ ...arrowSx, left: 4 }}
+    <ErrorBoundary>
+      <Box sx={{ mb: 4, width: "100%" }}>
+        <Typography variant="h6" sx={{ mb: 1.5, fontWeight: 600 }}>
+          {genre}
+        </Typography>
+        <Box className="MoviesList-rowFrame" sx={{ position: "relative" }}>
+          {edges.canScrollLeft && (
+            <IconButton
+              className="MoviesList-arrow"
+              aria-label={`Scroll ${genre} left`}
+              onClick={() =>
+                scrollRow(
+                  -1,
+                  pageScrollAmount(rowRef.current?.clientWidth ?? 0, CARD_STEP),
+                )
+              }
+              sx={{ ...arrowSx, left: 4 }}
+            >
+              <ChevronLeftRoundedIcon />
+            </IconButton>
+          )}
+          {edges.canScrollRight && (
+            <IconButton
+              className="MoviesList-arrow"
+              aria-label={`Scroll ${genre} right`}
+              onClick={() =>
+                scrollRow(
+                  1,
+                  pageScrollAmount(rowRef.current?.clientWidth ?? 0, CARD_STEP),
+                )
+              }
+              sx={{ ...arrowSx, right: 4 }}
+            >
+              <ChevronRightRoundedIcon />
+            </IconButton>
+          )}
+          <Box
+            ref={rowRef}
+            className="MoviesList-row"
+            role="region"
+            aria-label={`${genre} movies`}
+            tabIndex={0}
+            onScroll={handleScroll}
+            onKeyDown={handleKeyDown}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            onClickCapture={handleClickCapture}
+            onDragStart={(event) => event.preventDefault()}
+            sx={{
+              display: "flex",
+              gap: `${CARD_GAP}px`,
+              overflowX: "auto",
+              pb: 1,
+              direction: "ltr",
+              width: "100%",
+            }}
           >
-            <ChevronLeftRoundedIcon />
-          </IconButton>
-        )}
-        {edges.canScrollRight && (
-          <IconButton
-            className="MoviesList-arrow"
-            aria-label={`Scroll ${genre} right`}
-            onClick={() =>
-              scrollRow(
-                1,
-                pageScrollAmount(rowRef.current?.clientWidth ?? 0, CARD_STEP),
-              )
-            }
-            sx={{ ...arrowSx, right: 4 }}
-          >
-            <ChevronRightRoundedIcon />
-          </IconButton>
-        )}
-        <Box
-          ref={rowRef}
-          className="MoviesList-row"
-          role="region"
-          aria-label={`${genre} movies`}
-          tabIndex={0}
-          onScroll={handleScroll}
-          onKeyDown={handleKeyDown}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={endDrag}
-          onPointerCancel={endDrag}
-          onClickCapture={handleClickCapture}
-          onDragStart={(event) => event.preventDefault()}
-          sx={{
-            display: "flex",
-            gap: `${CARD_GAP}px`,
-            overflowX: "auto",
-            pb: 1,
-            direction: "ltr",
-            width: "100%",
-          }}
-        >
-          {movies.length === 0 && loading
-            ? Array.from({ length: 5 }, (_, index) => (
-                <Skeleton
-                  key={`movie-skeleton-${index}`}
-                  variant="rounded"
-                  animation="wave"
-                  sx={{
-                    flex: `0 0 ${CARD_WIDTH}px`,
-                    width: CARD_WIDTH,
-                    height: CARD_HEIGHT,
-                    borderRadius: 1.5,
-                  }}
-                />
-              ))
-            : movies.map((movie) => {
-                // Existing documents may still contain the pre-migration poster URL.
-                // Normalize it at the display boundary while the data is reseeded.
-                const posterUrl = normalizePosterUrl(movie.posterUrl);
-                return (
-                  <Box
-                    key={movie.id}
-                    onClick={() => onSelectMovie(movie)}
-                    className="MoviesList-card"
+            {movies.length === 0 && loading
+              ? Array.from({ length: 5 }, (_, index) => (
+                  <Skeleton
+                    key={`movie-skeleton-${index}`}
+                    variant="rounded"
+                    animation="wave"
                     sx={{
                       flex: `0 0 ${CARD_WIDTH}px`,
                       width: CARD_WIDTH,
                       height: CARD_HEIGHT,
                       borderRadius: 1.5,
-                      cursor: "pointer",
-                      position: "relative",
-                      overflow: "hidden",
-                      outline:
-                        selectedId === movie.id
-                          ? "3px solid #0078D2"
-                          : "3px solid #111",
-                      transition:
-                        "transform 150ms ease, border-color 150ms ease",
-                      "&::after": {
-                        content: '""',
-                        position: "absolute",
-                        inset: 0,
-                        background:
-                          "linear-gradient(108deg,  rgba(0, 0, 0, 0.79) 45%, rgba(0, 0, 0, 0) 100%)",
-                        opacity: 1,
-                        transition: "opacity .25s ease",
-                        pointerEvents: "none",
-                      },
-                      "&:hover": {
-                        transform: "scale(1.04)",
-                        zIndex: 1,
-                        outline: "3px solid #e50914",
-                      },
-                      "&:hover::after": { opacity: 0 },
-                      "&:focus": { outline: "3px solid #e50914" },
-                      display: "flex",
-                      flexDirection: "column",
-                      justifyContent: "flex-end",
-                      color: "#fff",
-                      p: 1.5,
                     }}
-                    style={{
-                      backgroundImage: `url(${posterUrl})`,
-                      backgroundPosition: "center center",
-                      backgroundSize: "cover",
-                      backgroundRepeat: "no-repeat",
-                    }}
-                  >
-                    <MovieRoundedIcon
+                  />
+                ))
+              : movies.map((movie) => {
+                  // Existing documents may still contain the pre-migration poster URL.
+                  // Normalize it at the display boundary while the data is reseeded.
+                  const posterUrl = normalizePosterUrl(movie.posterUrl);
+                  return (
+                    <Box
+                      key={movie.id}
+                      onClick={() => onSelectMovie(movie)}
+                      className="MoviesList-card"
                       sx={{
-                        position: "absolute",
-                        top: 12,
-                        right: 12,
-                        opacity: 0.2,
-                        zIndex: 1,
-                        fill: "#d5b513b3",
+                        flex: `0 0 ${CARD_WIDTH}px`,
+                        width: CARD_WIDTH,
+                        height: CARD_HEIGHT,
+                        borderRadius: 1.5,
+                        cursor: "pointer",
+                        position: "relative",
+                        overflow: "hidden",
+                        outline:
+                          selectedId === movie.id
+                            ? "3px solid #0078D2"
+                            : "3px solid #111",
+                        transition:
+                          "transform 150ms ease, border-color 150ms ease",
+                        "&::after": {
+                          content: '""',
+                          position: "absolute",
+                          inset: 0,
+                          background:
+                            "linear-gradient(108deg,  rgba(0, 0, 0, 0.79) 45%, rgba(0, 0, 0, 0) 100%)",
+                          opacity: 1,
+                          transition: "opacity .25s ease",
+                          pointerEvents: "none",
+                        },
+                        "&:hover": {
+                          transform: "scale(1.04)",
+                          zIndex: 1,
+                          outline: "3px solid #e50914",
+                        },
+                        "&:hover::after": { opacity: 0 },
+                        "&:focus": { outline: "3px solid #e50914" },
+                        display: "flex",
+                        flexDirection: "column",
+                        justifyContent: "flex-end",
+                        color: "#fff",
+                        p: 1.5,
                       }}
-                    />
-                    <Typography
-                      variant="subtitle2"
-                      sx={{ fontWeight: 600, lineHeight: 1.2, zIndex: 1 }}
+                      style={{
+                        backgroundImage: `url(${posterUrl})`,
+                        backgroundPosition: "center center",
+                        backgroundSize: "cover",
+                        backgroundRepeat: "no-repeat",
+                      }}
                     >
-                      {movie.title}
-                    </Typography>
-                    <Typography
-                      variant="caption"
-                      sx={{ opacity: 0.75, zIndex: 1 }}
-                    >
-                      {movie.releaseDate ? `${movie.releaseDate} • ` : ""}
-                      {movie.durationMinutes} min
-                    </Typography>
-                  </Box>
-                );
-              })}
-          {hasMore && (
-            <Box
-              sx={{
-                flex: `0 0 ${CARD_WIDTH}px`,
-                height: CARD_HEIGHT,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Button
-                variant="outlined"
-                onClick={onLoadMore}
-                disabled={loading}
+                      <MovieRoundedIcon
+                        sx={{
+                          position: "absolute",
+                          top: 12,
+                          right: 12,
+                          opacity: 0.2,
+                          zIndex: 1,
+                          fill: "#d5b513b3",
+                        }}
+                      />
+                      <Typography
+                        variant="subtitle2"
+                        sx={{ fontWeight: 600, lineHeight: 1.2, zIndex: 1 }}
+                      >
+                        {movie.title}
+                      </Typography>
+                      <Typography
+                        variant="caption"
+                        sx={{ opacity: 0.75, zIndex: 1 }}
+                      >
+                        {movie.releaseDate ? `${movie.releaseDate} • ` : ""}
+                        {movie.durationMinutes} min
+                      </Typography>
+                    </Box>
+                  );
+                })}
+            {hasMore && (
+              <Box
+                sx={{
+                  flex: `0 0 ${CARD_WIDTH}px`,
+                  height: CARD_HEIGHT,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
               >
-                {loading ? "Loading..." : "Load more"}
-              </Button>
-            </Box>
-          )}
+                <Button
+                  variant="outlined"
+                  onClick={onLoadMore}
+                  disabled={loading}
+                >
+                  {loading ? "Loading..." : "Load more"}
+                </Button>
+              </Box>
+            )}
+          </Box>
         </Box>
       </Box>
-    </Box>
+    </ErrorBoundary>
   );
 }

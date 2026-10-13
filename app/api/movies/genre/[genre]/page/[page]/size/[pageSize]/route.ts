@@ -33,6 +33,7 @@ export async function GET(
         page,
         pageSize,
         getDataContext(request),
+        request.nextUrl.searchParams.get("posterOnly") === "true",
       ),
     );
   } catch (error) {

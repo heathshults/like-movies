@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import MuiRegistry from "./ui/MuiRegistry";
+import { AuthProvider } from "./ui/AuthContext";
 import Template from "./ui/components/Template/Template";
 import PerformanceData from "./components/PerformanceData/PerformanceData";
 
@@ -13,10 +14,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className="h-full antialiased">
       <body className="min-h-full flex flex-col body-bg">
-        <PerformanceData />
-        <MuiRegistry>
-          <Template>{children}</Template>
-        </MuiRegistry>
+        <AuthProvider>
+          <PerformanceData />
+          <MuiRegistry>
+            <Template>{children}</Template>
+          </MuiRegistry>
+        </AuthProvider>
       </body>
     </html>
   );

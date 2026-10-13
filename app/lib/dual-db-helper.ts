@@ -1,6 +1,9 @@
 import { Container, CosmosClient, PatchOperation } from "@azure/cosmos";
 import { Collection, MongoClient } from "mongodb";
 import { createCosmosClient, createMongoClient } from "./db-clients";
+import { getAdminSettings } from "./admin-settings";
+import { DEFAULT_ADMIN_SETTINGS } from "./admin-settings-shared";
+import { PLACEHOLDER_POSTER_PREFIX } from "./poster";
 import { StoreNotConfiguredError, withStoreFallback } from "./store-health";
 import type {
   Recommendation,
@@ -56,6 +59,43 @@ function escapeRegex(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+async function getSessionTtlSeconds() {
+  try {
+    return (await getAdminSettings()).sessionTtlMinutes * 60;
+  } catch {
+    return DEFAULT_ADMIN_SETTINGS.sessionTtlMinutes * 60;
+  }
+}
+
+const sessionDefaults = (ttlSeconds: number) => ({
+  macAddress: "AA:BB:CC:DD:EE:FF",
+  wifiStatus: "authenticated" as const,
+  dataUsedBytes: 0,
+  allocatedTimeSeconds: ttlSeconds,
+  ttl: ttlSeconds,
+});
+
+const newSession = (
+  deploymentId: string,
+  userId: string,
+  ttlSeconds: number,
+  overrides: Partial<UserSessionItem> = {},
+): UserSessionItem => ({
+  id: userId,
+  deploymentId,
+  ...sessionDefaults(ttlSeconds),
+  ...overrides,
+});
+
+/**
+ * Sessions live only in Cosmos: its TTL (container defaultTtl, or the item's own ttl)
+ * counts from the last write and deletes them without any cleanup code of ours.
+ */
+const cosmosOnly = (context: DataContext): DataContext => ({
+  ...context,
+  store: "cosmos",
+});
+
 async function getMovieRecommendationsImpl(
   movieId: string,
   genre: string,
@@ -88,45 +128,21 @@ async function updatePlaybackTimestampImpl(
     lastPositionSeconds: positionSeconds,
     updatedAt: new Date().toISOString(),
   };
-  if (context.store === "mongo") {
-    await getMongoCollection<UserSessionItem>(context).updateOne(
-      { id: userId, deploymentId },
-      {
-        $set: { currentPlayback },
-        $setOnInsert: {
-          id: userId,
-          deploymentId,
-          macAddress: "AA:BB:CC:DD:EE:FF",
-          wifiStatus: "authenticated",
-          dataUsedBytes: 0,
-          allocatedTimeSeconds: 7200,
-          ttl: 7200,
-        },
-      },
-      { upsert: true },
-    );
-  } else {
-    const existing = await getSessionImpl(userId, deploymentId, context);
-    if (!existing) {
-      await getCosmosContainer(context).items.create({
-        id: userId,
-        deploymentId,
-        macAddress: "AA:BB:CC:DD:EE:FF",
-        wifiStatus: "authenticated",
-        dataUsedBytes: 0,
-        allocatedTimeSeconds: 7200,
+  const existing = await getSessionImpl(userId, deploymentId, context);
+  if (!existing) {
+    await getCosmosContainer(context).items.create(
+      newSession(deploymentId, userId, await getSessionTtlSeconds(), {
         currentPlayback,
-        ttl: 7200,
-      });
-      return getSessionImpl(userId, deploymentId, context);
-    }
-    const operations: PatchOperation[] = [
-      { op: "set", path: "/currentPlayback", value: currentPlayback },
-    ];
-    await getCosmosContainer(context)
-      .item(userId, deploymentId)
-      .patch({ operations });
+      }),
+    );
+    return getSessionImpl(userId, deploymentId, context);
   }
+  const operations: PatchOperation[] = [
+    { op: "set", path: "/currentPlayback", value: currentPlayback },
+  ];
+  await getCosmosContainer(context)
+    .item(userId, deploymentId)
+    .patch({ operations });
   return getSessionImpl(userId, deploymentId, context);
 }
 
@@ -214,11 +230,18 @@ async function listMoviesByGenrePageImpl(
   page: number,
   pageSize: number,
   context: DataContext,
+  posterOnly = false,
 ): Promise<{ items: MovieCatalogItem[]; hasMore: boolean }> {
   requireCollection(context, "movieCatalog");
   if (context.store === "mongo") {
+    const filter = posterOnly
+      ? {
+          genre,
+          posterUrl: { $not: new RegExp(`^${PLACEHOLDER_POSTER_PREFIX}`) },
+        }
+      : { genre };
     const resources = await getMongoCollection<MovieCatalogItem>(context)
-      .find({ genre })
+      .find(filter)
       .sort({ releaseDate: -1 })
       .skip((page - 1) * pageSize)
       .limit(pageSize + 1)
@@ -229,12 +252,17 @@ async function listMoviesByGenrePageImpl(
     };
   }
 
+  const posterClause = posterOnly
+    ? " AND NOT STARTSWITH(c.posterUrl, @posterPrefix)"
+    : "";
   const { resources } = await getCosmosContainer(context)
     .items.query<MovieCatalogItem>({
-      query:
-        "SELECT * FROM c WHERE c.genre = @genre ORDER BY c.releaseDate DESC OFFSET @offset LIMIT @limit",
+      query: `SELECT * FROM c WHERE c.genre = @genre${posterClause} ORDER BY c.releaseDate DESC OFFSET @offset LIMIT @limit`,
       parameters: [
         { name: "@genre", value: genre },
+        ...(posterOnly
+          ? [{ name: "@posterPrefix", value: PLACEHOLDER_POSTER_PREFIX }]
+          : []),
         { name: "@offset", value: (page - 1) * pageSize },
         { name: "@limit", value: pageSize + 1 },
       ],
@@ -272,18 +300,59 @@ async function getSessionImpl(
   context: DataContext,
 ): Promise<UserSessionItem | undefined> {
   requireCollection(context, "userSessions");
-  if (context.store === "mongo") {
-    return (
-      (await getMongoCollection<UserSessionItem>(context).findOne({
-        id: userId,
-        deploymentId,
-      })) ?? undefined
-    );
-  }
   const { resource } = await getCosmosContainer(context)
     .item(userId, deploymentId)
     .read<UserSessionItem>();
   return resource;
+}
+
+async function createSessionImpl(
+  deploymentId: string,
+  userId: string,
+  context: DataContext,
+): Promise<{ session: UserSessionItem; created: boolean }> {
+  requireCollection(context, "userSessions");
+  const existing = await getSessionImpl(userId, deploymentId, context);
+  if (existing) return { session: existing, created: false };
+
+  const session = newSession(
+    deploymentId,
+    userId,
+    await getSessionTtlSeconds(),
+  );
+  try {
+    await getCosmosContainer(context).items.create(session);
+  } catch (error) {
+    // Another request created it between our read and create.
+    if ((error as { code?: number }).code !== 409) throw error;
+    return {
+      session: (await getSessionImpl(userId, deploymentId, context)) ?? session,
+      created: false,
+    };
+  }
+  return { session, created: true };
+}
+
+/** Cosmos TTL restarts on any write, so stamping the session keeps it alive. */
+async function touchSessionImpl(
+  deploymentId: string,
+  userId: string,
+  context: DataContext,
+): Promise<boolean> {
+  requireCollection(context, "userSessions");
+  try {
+    await getCosmosContainer(context)
+      .item(userId, deploymentId)
+      .patch({
+        operations: [
+          { op: "set", path: "/lastActiveAt", value: new Date().toISOString() },
+        ],
+      });
+    return true;
+  } catch (error) {
+    if ((error as { code?: number }).code === 404) return false;
+    throw error;
+  }
 }
 
 async function updateWifiStatusImpl(
@@ -293,42 +362,20 @@ async function updateWifiStatusImpl(
   context: DataContext,
 ): Promise<UserSessionItem | undefined> {
   requireCollection(context, "userSessions");
-  if (context.store === "mongo") {
-    await getMongoCollection<UserSessionItem>(context).updateOne(
-      { id: userId, deploymentId },
-      {
-        $set: { wifiStatus },
-        $setOnInsert: {
-          id: userId,
-          deploymentId,
-          macAddress: "AA:BB:CC:DD:EE:FF",
-          dataUsedBytes: 0,
-          allocatedTimeSeconds: 7200,
-          ttl: 7200,
-        },
-      },
-      { upsert: true },
-    );
-  } else {
-    const existing = await getSessionImpl(userId, deploymentId, context);
-    if (!existing) {
-      await getCosmosContainer(context).items.create({
-        id: userId,
-        deploymentId,
-        macAddress: "AA:BB:CC:DD:EE:FF",
+  const existing = await getSessionImpl(userId, deploymentId, context);
+  if (!existing) {
+    await getCosmosContainer(context).items.create(
+      newSession(deploymentId, userId, await getSessionTtlSeconds(), {
         wifiStatus,
-        dataUsedBytes: 0,
-        allocatedTimeSeconds: 7200,
-        ttl: 7200,
-      });
-      return getSessionImpl(userId, deploymentId, context);
-    }
-    await getCosmosContainer(context)
-      .item(userId, deploymentId)
-      .patch({
-        operations: [{ op: "set", path: "/wifiStatus", value: wifiStatus }],
-      });
+      }),
+    );
+    return getSessionImpl(userId, deploymentId, context);
   }
+  await getCosmosContainer(context)
+    .item(userId, deploymentId)
+    .patch({
+      operations: [{ op: "set", path: "/wifiStatus", value: wifiStatus }],
+    });
   return getSessionImpl(userId, deploymentId, context);
 }
 
@@ -386,14 +433,12 @@ export const updatePlaybackTimestamp = (
   positionSeconds: number,
   context: DataContext,
 ) =>
-  withStoreFallback(context, (ctx) =>
-    updatePlaybackTimestampImpl(
-      deploymentId,
-      userId,
-      movieId,
-      positionSeconds,
-      ctx,
-    ),
+  updatePlaybackTimestampImpl(
+    deploymentId,
+    userId,
+    movieId,
+    positionSeconds,
+    cosmosOnly(context),
   );
 
 export const listMovies = (
@@ -412,9 +457,10 @@ export const listMoviesByGenrePage = (
   page: number,
   pageSize: number,
   context: DataContext,
+  posterOnly = false,
 ) =>
   withStoreFallback(context, (ctx) =>
-    listMoviesByGenrePageImpl(genre, page, pageSize, ctx),
+    listMoviesByGenrePageImpl(genre, page, pageSize, ctx, posterOnly),
   );
 
 export const getMovieById = (
@@ -427,10 +473,19 @@ export const getSession = (
   userId: string,
   deploymentId: string,
   context: DataContext,
-) =>
-  withStoreFallback(context, (ctx) =>
-    getSessionImpl(userId, deploymentId, ctx),
-  );
+) => getSessionImpl(userId, deploymentId, cosmosOnly(context));
+
+export const createSession = (
+  deploymentId: string,
+  userId: string,
+  context: DataContext,
+) => createSessionImpl(deploymentId, userId, cosmosOnly(context));
+
+export const touchSession = (
+  deploymentId: string,
+  userId: string,
+  context: DataContext,
+) => touchSessionImpl(deploymentId, userId, cosmosOnly(context));
 
 export const updateWifiStatus = (
   deploymentId: string,
@@ -438,9 +493,7 @@ export const updateWifiStatus = (
   wifiStatus: UserSessionItem["wifiStatus"],
   context: DataContext,
 ) =>
-  withStoreFallback(context, (ctx) =>
-    updateWifiStatusImpl(deploymentId, userId, wifiStatus, ctx),
-  );
+  updateWifiStatusImpl(deploymentId, userId, wifiStatus, cosmosOnly(context));
 
 export const getUserProfile = (userId: string, context: DataContext) =>
   withStoreFallback(context, (ctx) => getUserProfileImpl(userId, ctx));

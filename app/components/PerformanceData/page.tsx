@@ -1,1 +1,2 @@
-export * from './PerformanceData';
+import PerformanceData from "./PerformanceData";
+export default PerformanceData;

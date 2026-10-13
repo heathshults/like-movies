@@ -15,7 +15,7 @@ const defaultClasses = "default-template";
 export default function Template({
   children,
   classes = `${defaultClasses}`,
-}: TemplateProps) {
+}: Readonly<TemplateProps>) {
   return (
     <DatabaseSelectionProvider>
       <SessionProvider>

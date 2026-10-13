@@ -2,6 +2,18 @@
   padding-left: 0;
   padding-right: 0;
 }
-td {
-  border-bottom: 1px solid #78dbff;
+
+:root {
+  --td-background: #ffffff10;
+  --th-background: #48b3da35;
+  --td-border: 1px solid #9ed1e3;
+
+  .theme-a11y-dark table tr th {
+    background-color: var(--th-background);
+    border: var(--td-border);
+  }
+  .theme-a11y-dark table tr td {
+    background-color: var(--td-background);
+    border: var(--td-border);
+  }
 }
