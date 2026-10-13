@@ -2,10 +2,14 @@
 
 import * as React from "react";
 import { usePathname } from "next/navigation";
+import { useAuth } from "../../ui/AuthContext";
+import { hasRole } from "../../ui/authNav";
 import {
   PERFORMANCE_REPORT_EVENT,
   type PerformanceReport,
 } from "../../lib/performance-reporter";
+import InsightsIcon from "@mui/icons-material/Insights";
+import MenuOpenIcon from "@mui/icons-material/MenuOpen";
 
 import "./PerformanceData.css";
 
@@ -15,6 +19,7 @@ const MAX_REPORTS = 100;
 
 export default function PerformanceData() {
   const pathname = usePathname();
+  const { user } = useAuth();
   const [reports, setReports] = React.useState<PerformanceReport[]>([]);
 
   React.useEffect(() => {
@@ -33,6 +38,9 @@ export default function PerformanceData() {
   );
   const statsBoxRef = React.useRef<HTMLDivElement>(null);
 
+  // Hooks above keep collecting while auth loads, so early reports aren't lost.
+  if (!hasRole(user?.role, "admin")) return null;
+
   return (
     <div className="performance-data-container visi" ref={statsBoxRef}>
       <div
@@ -48,7 +56,7 @@ export default function PerformanceData() {
             statsBoxRef.current?.classList.toggle("visi");
             setTimeout(() => {
               statsBoxRef.current?.classList.toggle("visi");
-            }, 10000);
+            }, 30000);
           }}
           style={{
             backgroundColor: "#00000000",
@@ -59,7 +67,12 @@ export default function PerformanceData() {
             cursor: "pointer",
           }}
         >
-          Stats
+          <span style={{ marginRight: "6px" }}>
+            <InsightsIcon />
+          </span>
+          <span>
+            <MenuOpenIcon />
+          </span>
         </button>
       </div>
       <ul
