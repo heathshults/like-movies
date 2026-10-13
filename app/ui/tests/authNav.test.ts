@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   afterSignOutUrl,
+  hasRole,
   navPagesFor,
   signinHref,
   type NavPage,
@@ -10,6 +11,14 @@ const pages: NavPage[] = [
   { name: "Home", path: "/" },
   { name: "Admin", path: "/admin", adminOnly: true },
 ];
+
+describe("hasRole", () => {
+  it("matches only the needed role", () => {
+    expect(hasRole("admin", "admin")).toBe(true);
+    expect(hasRole("standard", "admin")).toBe(false);
+    expect(hasRole(undefined, "admin")).toBe(false);
+  });
+});
 
 describe("navPagesFor", () => {
   it("hides admin pages from guests and standard users", () => {

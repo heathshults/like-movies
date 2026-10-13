@@ -8,8 +8,11 @@ export interface NavPage {
   adminOnly?: boolean;
 }
 
+export const hasRole = (role: Role | undefined, needed: Role) =>
+  role === needed;
+
 export const navPagesFor = (pages: NavPage[], role: Role | undefined) =>
-  pages.filter((page) => !page.adminOnly || role === "admin");
+  pages.filter((page) => !page.adminOnly || hasRole(role, "admin"));
 
 /** Sign-in link that brings the visitor back to the page they are on. */
 export const signinHref = (pathname: string, search: string) =>
