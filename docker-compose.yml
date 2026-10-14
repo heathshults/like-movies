@@ -6,8 +6,8 @@ services:
       - "8443:8443"
       - "8092:8092"
     volumes:
-      - ../certs/localhost-cert.pem:/etc/nginx/certs/cert.pem:ro
-      - ../certs/localhost.key.pem:/etc/nginx/certs/key.pem:ro
+      - ../ssl-certs/localhost-cert.pem:/etc/nginx/certs/cert.pem:ro
+      - ../ssl-certs/localhost.key.pem:/etc/nginx/certs/key.pem:ro
     configs:
       - source: nginx-proxy
         target: /etc/nginx/conf.d/default.conf

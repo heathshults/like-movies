@@ -50,14 +50,16 @@ export interface MoviesListProps {
   onSelectMovie?: (movie: MovieCatalogItem) => void;
 }
 
-export default function MoviesList({ onSelectMovie }: MoviesListProps) {
+export default function MoviesList({
+  onSelectMovie,
+}: Readonly<MoviesListProps>) {
   // One paginated row per genre — the catalog holds 250k+ movies, so we never load it all at once.
   const [rows, setRows] = React.useState(createInitialRows);
   const { session, updatePlayback, userId } = useSession();
   const { dataStore, servingStore } = useDatabaseSelection();
   const storeRef = React.useRef(dataStore);
   const servingStoreRef = React.useRef(servingStore);
-  servingStoreRef.current = servingStore;
+
   const [search, setSearch] = React.useState("");
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [selectedMovie, setSelectedMovie] =
@@ -65,6 +67,10 @@ export default function MoviesList({ onSelectMovie }: MoviesListProps) {
   const [recommendations, setRecommendations] = React.useState<
     MovieCatalogItem[]
   >([]);
+
+  React.useEffect(() => {
+    servingStoreRef.current = servingStore;
+  }, [servingStore]);
   const [recommendationsLoading, setRecommendationsLoading] =
     React.useState(true);
   const loadingGenresRef = React.useRef(new Set<string>());
@@ -155,18 +161,39 @@ export default function MoviesList({ onSelectMovie }: MoviesListProps) {
     [dataStore],
   );
 
+  async function resetStates(statetoReset: string): Promise<string> {
+    return new Promise((resolve, reject) => {
+      try {
+        if (statetoReset === "all") {
+          setRows(createInitialRows());
+          setRecommendations([]);
+        }
+        if (statetoReset === "rows") {
+          setRows(createInitialRows());
+        }
+        if (statetoReset === "recommendations") {
+          setRecommendations([]);
+        }
+        return resolve("states reset successfully");
+      } catch (error) {
+        return reject(error);
+      }
+    });
+  }
+
   // Runs on mount and whenever the selected store changes (loadMore is keyed on it).
   React.useEffect(() => {
     storeRef.current = dataStore;
-    setRows(createInitialRows());
-    setRecommendations([]);
+
+    void resetStates("all").catch((error) => console.error(error));
+
     GENRES.forEach((genre) => loadMore(genre, 1));
   }, [dataStore, loadMore]);
 
   React.useEffect(() => {
     if (!userId) return;
     let ignore = false;
-    async function loadRecommendations() {
+    async function loadRecommendations(): Promise<void> {
       try {
         setRecommendationsLoading(true);
         const data = await fetchUserRecommendations(dataStore, userId);

@@ -25,11 +25,13 @@ const services = psResult.stdout
 
 console.log("\n✅ Docker Compose services ready:\n");
 for (const service of services) {
+  // Only the reverse proxy terminates TLS; every other published port is plain HTTP.
+  const scheme = service.Service === "reverse-proxy" ? "https" : "http";
   const ports = [
     ...new Set(
       (service.Publishers ?? [])
         .filter((p) => p.PublishedPort)
-        .map((p) => `http://localhost:${p.PublishedPort}`),
+        .map((p) => `${scheme}://localhost:${p.PublishedPort}`),
     ),
   ];
   const label = ports.length ? ports.join(", ") : "(no published ports)";

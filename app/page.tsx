@@ -87,7 +87,7 @@ export function MobileLayout({
   selectedItemIndex,
   handleItemClick,
   selectedFeature,
-}: MobileLayoutProps) {
+}: Readonly<MobileLayoutProps>) {
   if (!items[selectedItemIndex]) {
     return null;
   }

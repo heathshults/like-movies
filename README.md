@@ -12,6 +12,10 @@ export COSMOS_DATABASE='EntertainmentSystemDB'
 export DATA_STORE='mongo'
 ```
 
+## AI-assisted development
+
+See the [Agent Maestro usage guide](docs/agent-maestro.md) for the review-and-validate workflow.
+
 Run the full POC stack with Docker Compose:
 
 ```bash
